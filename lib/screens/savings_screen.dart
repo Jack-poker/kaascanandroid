@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kaascan/Api/client.dart';
 import 'package:kaascan/Api/config.dart';
 import 'package:kaascan/components/soma_robot.dart';
+import 'package:kaascan/components/soma_chat_background.dart';
 import 'package:kaascan/screens/savings_simple.dart';
 import '../services/language_service.dart';
 import 'package:kaascan/utils/friendly_error.dart';
@@ -72,34 +73,68 @@ class SavingsData {
 
 Future<String?> _token() async => (await SharedPreferences.getInstance()).getString('login_token');
 
-/// A guardian switches saving on (or changes the rate). Returns the fresh report.
-Future<SavingsData> activateSavings(String studentId, double rate) async {
-  final res = await api_Call.post(
-    '$Base_Url/students/$studentId/savings/activate',
-    data: {'rate': rate},
-    options: Options(
-      headers: {'Authorization': 'Bearer ${await _token()}'},
-      // 4xx come back as answers, so the parent sees the server's reason.
-      validateStatus: (s) => s != null && s < 500,
-    ),
-  );
-  if (res.statusCode == 200 && res.data is Map) return SavingsData(Map<String, dynamic>.from(res.data));
-  throw Exception((res.data is Map ? res.data['detail'] : null) ?? 'Could not switch saving on');
+/// Why a savings change failed, in words for people. The server's own reason
+/// ("Saving isn't available for this card's school") is shown as it is.
+class SavingsProblem implements Exception {
+  SavingsProblem(this.message);
+  final String message;
+  @override
+  String toString() => message;
 }
 
-/// Stops saving on new purchases; what is saved stays.
-Future<SavingsData> pauseSavings(String studentId) async {
-  final res = await api_Call.post(
-    '$Base_Url/students/$studentId/savings/pause',
-    options: Options(
-      headers: {'Authorization': 'Bearer ${await _token()}'},
-      // 4xx come back as answers, so the parent sees the server's reason.
-      validateStatus: (s) => s != null && s < 500,
-    ),
-  );
-  if (res.statusCode == 200 && res.data is Map) return SavingsData(Map<String, dynamic>.from(res.data));
-  throw Exception((res.data is Map ? res.data['detail'] : null) ?? 'Could not pause saving');
+/// Switching on, changing or pausing: one request with a patient timeout (the
+/// report it returns is built from the child's real purchases), retried once
+/// when the connection drops, and clear words when it doesn't work.
+Future<SavingsData> _changeSavings(String path, {Map<String, dynamic>? body}) async {
+  final token = await _token();
+  if (token == null || token.isEmpty) {
+    throw SavingsProblem(_t('savings.error.signed_out', 'Please sign in again to change saving.'));
+  }
+  Response res;
+  for (var attempt = 0; ; attempt++) {
+    try {
+      res = await api_Call.post(
+        '$Base_Url$path',
+        data: body ?? const {},
+        options: Options(
+          headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+          sendTimeout: const Duration(seconds: 20),
+          receiveTimeout: const Duration(seconds: 25),
+          validateStatus: (s) => s != null && s < 600,   // every answer comes back here, nothing is thrown for 4xx/5xx
+        ),
+      );
+      break;
+    } on DioException catch (e) {
+      final dropped = e.type == DioExceptionType.connectionError || e.type == DioExceptionType.connectionTimeout;
+      if (dropped && attempt == 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+        continue;
+      }
+      throw SavingsProblem(friendlyError(e));
+    }
+  }
+  final code = res.statusCode ?? 0;
+  if (code == 200 && res.data is Map) return SavingsData(Map<String, dynamic>.from(res.data));
+  final detail = res.data is Map ? res.data['detail'] : null;
+  // FastAPI checks come back as a list; a reason written for people as a string.
+  final reason = detail is String && detail.length < 200 && !detail.contains('{') ? detail : null;
+  throw SavingsProblem(switch (code) {
+    401 => _t('savings.error.signed_out', 'Please sign in again to change saving.'),
+    404 => _t('savings.error.not_found', "We couldn't find this child on your account."),
+    409 => reason ?? _t('savings.error.blocked', "Saving isn't available for this card's school."),
+    429 => _t('errors.server_busy', 'Our service is busy right now. Please try again in a moment.'),
+    >= 500 => _t('errors.server_busy', 'Our service is busy right now. Please try again in a moment.'),
+    _ => reason ?? _t('errors.general', 'Something went wrong. Please try again.'),
+  });
 }
+
+/// A guardian switches saving on (or changes the rate). Returns the fresh report.
+Future<SavingsData> activateSavings(String studentId, double rate) =>
+    _changeSavings('/students/${Uri.encodeComponent(studentId)}/savings/activate', body: {'rate': rate});
+
+/// Stops saving on new purchases; what is saved stays.
+Future<SavingsData> pauseSavings(String studentId) =>
+    _changeSavings('/students/${Uri.encodeComponent(studentId)}/savings/pause');
 
 String _pct(double r) => '${r.toStringAsFixed(r % 1 == 0 ? 0 : 1)}%';
 
@@ -110,8 +145,8 @@ Future<SavingsData?> fetchSavings(String studentId) async {
     final token = prefs.getString('login_token');
     if (token == null || studentId.isEmpty) return null;
     final res = await api_Call.get(
-      '$Base_Url/students/$studentId/savings',
-      options: Options(headers: {'Authorization': 'Bearer $token'}),
+      '$Base_Url/students/${Uri.encodeComponent(studentId)}/savings',
+      options: Options(headers: {'Authorization': 'Bearer $token'}, receiveTimeout: const Duration(seconds: 25)),
     );
     if (res.statusCode == 200 && res.data is Map) {
       return SavingsData(Map<String, dynamic>.from(res.data));
@@ -374,9 +409,9 @@ class _SavingsScreenState extends State<SavingsScreen> {
   @override
   Widget build(BuildContext context) {
     final first = widget.studentName.trim().split(' ').first;
-    return Scaffold(
-      backgroundColor: widget.embedded ? Colors.transparent : const Color(0xFFEEF1FF),
-      body: FutureBuilder<SavingsData?>(
+    // The page wears the parent's chat look (colour and doodles from Personalise
+    // Soma); inside the Messages tab that background is already there.
+    final page = FutureBuilder<SavingsData?>(
         future: _future,
         builder: (context, snap) {
           final d = snap.data;
@@ -391,6 +426,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                     child: _Hero(first: first, data: d, loading: snap.connectionState != ConnectionState.done, embedded: widget.embedded),
                   )
                 else if (!widget.embedded)
+                  // One top bar for every state of the page.
                   SliverToBoxAdapter(child: _TopBar(title: _t('savings.title', 'Savings'))),
                 if (snap.connectionState == ConnectionState.done && d == null)
                   SliverToBoxAdapter(child: _Problem(onRetry: _reload))
@@ -405,7 +441,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                       first: first,
                       studentId: widget.studentId,
                       onActivated: (n) => _show(n, celebrate: true),
-                      onDark: widget.embedded,
+                      onDark: true,
                     )
                         : SavingsSimple(
                             key: ValueKey('simple-${widget.studentId}'),
@@ -413,15 +449,14 @@ class _SavingsScreenState extends State<SavingsScreen> {
                             first: first,
                             studentId: widget.studentId,
                             onActivated: (n) => _show(n, celebrate: true),
-                            onDark: widget.embedded,
+                            onDark: true,
                           ),
                   ),
                   SliverToBoxAdapter(child: SizedBox(height: widget.embedded ? 150 : 40)),
                 ] else if (d != null) ...[
                   // Saving is on: three simple black cards (saved, what is kept, latest).
-                  if (!widget.embedded) SliverToBoxAdapter(child: _TopBar(title: _t('savings.title', 'Savings'))),
                   SliverToBoxAdapter(
-                    child: SavingsOn(key: ValueKey('on-${widget.studentId}'), data: d, first: first, studentId: widget.studentId, onChanged: _show, onDark: widget.embedded),
+                    child: SavingsOn(key: ValueKey('on-${widget.studentId}'), data: d, first: first, studentId: widget.studentId, onChanged: _show, onDark: true),
                   ),
                   // Room for the floating nav bar when shown inside a tab.
                   SliverToBoxAdapter(child: SizedBox(height: widget.embedded ? 150 : 40)),
@@ -430,7 +465,10 @@ class _SavingsScreenState extends State<SavingsScreen> {
             ),
           );
         },
-      ),
+      );
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: widget.embedded ? page : SomaChatBackground(child: page),
     );
   }
 }
@@ -538,7 +576,7 @@ class _Problem extends StatelessWidget {
           Text(
             _t('savings.unavailable_long', "Soma couldn't load the savings right now."),
             textAlign: TextAlign.center,
-            style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 16, fontWeight: FontWeight.w600),
+            style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 14),
           FilledButton(
@@ -766,7 +804,7 @@ class _TopBar extends StatelessWidget {
             ),
           ),
           const Spacer(),
-          Text(title, style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 18, fontWeight: FontWeight.w700)),
+          Text(title, style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
           const Spacer(),
           const SizedBox(width: 44),
         ],

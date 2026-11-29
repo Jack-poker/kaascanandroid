@@ -1,8 +1,8 @@
 bool isProduction = true; // be carefully or you waste time !
 // ignore: non_constant_identifier_names
 String get Base_Url => isProduction
-    ? "https://api.v0.kaascan.com" // this is set for production ready
-    : "http://192.168.1.134:8002"; // for development and testing purposes only
+    ? "https://api.kaascan.com" // this is set for production ready
+    : "http://192.168.1.150:8000"; // for development and testing purposes only
 
 
 // ignore: non_constant_identifier_names

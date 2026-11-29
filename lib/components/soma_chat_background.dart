@@ -39,7 +39,7 @@ class SomaChatBackground extends StatelessWidget {
                 Positioned.fill(
                   child: RepaintBoundary(
                     child: CustomPaint(
-                      painter: _DoodlePainter(
+                      painter: SomaDoodlePainter(
                         icons: set.icons,
                         color: Colors.white.withValues(alpha: 0.09),
                         cell: cell,
@@ -56,8 +56,8 @@ class SomaChatBackground extends StatelessWidget {
   }
 }
 
-class _DoodlePainter extends CustomPainter {
-  _DoodlePainter({
+class SomaDoodlePainter extends CustomPainter {
+  SomaDoodlePainter({
     required this.icons,
     required this.color,
     required this.cell,
@@ -105,6 +105,6 @@ class _DoodlePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DoodlePainter old) =>
+  bool shouldRepaint(SomaDoodlePainter old) =>
       old.icons != icons || old.color != color || old.cell != cell;
 }

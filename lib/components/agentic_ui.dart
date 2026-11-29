@@ -1,5 +1,9 @@
 import 'package:kaascan/components/soma_ideas.dart';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:kaascan/components/soma_chat_background.dart';
 import 'package:flutter/services.dart';
 import 'package:kaascan/components/soma_robot.dart';
 import 'package:kaascan/widgets/cached_network_image_wrapper.dart';
@@ -31,15 +35,47 @@ typedef AgenticConfirmTopup = Future<AgenticTopupResult> Function(
   Map<dynamic, dynamic> block,
 );
 
+/// The cards' colours, from the style and accent picked in Personalise Soma.
 class _Palette {
-  // The parent's colour from Personalise Soma.
-  static Color get blue => somaAppColor;
-  static const ink = Color(0xFF1A1F36);
-  static const muted = Color(0xFF6B7280);
-  static const tint = Color(0xFFF3F5FF);
-  static const line = Color(0xFFE8EBF5);
-  static const success = Color(0xFF0E9F6E);
-  static const danger = Color(0xFFD92D20);
+  static SomaCardStyle get _style => SomaRobotTheme.cardStyle.value;
+  static bool get _dark => _style.dark;
+
+  /// Amounts, buttons and highlights. On dark cards a lighter shade, so it reads.
+  static Color get blue {
+    final c = SomaRobotTheme.cardAccent.value.color;
+    if (!_dark) return c;
+    // Glass and Aurora are already made of the colour: amounts stand out in white there.
+    if (_style == SomaCardStyle.glass || _style == SomaCardStyle.aurora) return Colors.white;
+    final h = HSLColor.fromColor(c);
+    return h.withLightness(math.max(h.lightness, 0.70)).toColor();
+  }
+
+  /// Button fill and its text. Never the same colour: on Glass and Aurora (where
+  /// amounts are white) buttons are white with the accent's deep shade as text.
+  static Color get button {
+    final c = SomaRobotTheme.cardAccent.value.color;
+    return (_style == SomaCardStyle.glass || _style == SomaCardStyle.aurora) ? Colors.white : c;
+  }
+
+  static Color get onButton {
+    final c = SomaRobotTheme.cardAccent.value.color;
+    if (_style == SomaCardStyle.glass || _style == SomaCardStyle.aurora) {
+      final h = HSLColor.fromColor(c);
+      return h.withLightness(math.min(h.lightness, 0.32)).toColor();
+    }
+    return c.computeLuminance() > 0.45 ? const Color(0xFF1A1F36) : Colors.white;
+  }
+
+  static Color get ink => _dark ? Colors.white : const Color(0xFF1A1F36);
+  static Color get muted => _dark ? Colors.white.withValues(alpha: 0.68) : const Color(0xFF6B7280);
+  static Color get tint => switch (_style) {
+        SomaCardStyle.soft => Color.lerp(Colors.white, SomaRobotTheme.cardAccent.value.color, 0.10)!,
+        _ when _dark => Colors.white.withValues(alpha: 0.09),
+        _ => const Color(0xFFF3F5FF),
+      };
+  static Color get line => _dark ? Colors.white.withValues(alpha: 0.14) : const Color(0xFFE8EBF5);
+  static Color get success => _dark ? const Color(0xFF4ADE80) : const Color(0xFF0E9F6E);
+  static Color get danger => _dark ? const Color(0xFFFF8A80) : const Color(0xFFD92D20);
 }
 
 const _display = 'gilroy';
@@ -143,6 +179,14 @@ class AgenticBlocks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A new card style or accent shows at once, also on answers already in the chat.
+    return ListenableBuilder(
+      listenable: Listenable.merge([SomaRobotTheme.cardStyle, SomaRobotTheme.cardAccent, SomaRobotTheme.customAccent]),
+      builder: (_, __) => _content(),
+    );
+  }
+
+  Widget _content() {
     final children = <Widget>[];
     for (final raw in blocks) {
       if (raw is! Map) continue;
@@ -232,21 +276,197 @@ class _Card extends StatelessWidget {
   const _Card({required this.child, this.padding = const EdgeInsets.all(18)});
 
   @override
+  Widget build(BuildContext context) => SomaAnswerCard(padding: padding, child: child);
+}
+
+/// The frame of every Soma answer card, in the style the parent picked:
+/// Classic, Dotted, Doodles, Soft, Glass, Midnight or Aurora.
+class SomaAnswerCard extends StatelessWidget {
+  const SomaAnswerCard({super.key, required this.child, this.padding = const EdgeInsets.all(18), this.style, this.accent});
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  /// Fixed values for the previews in Personalise Soma; otherwise the saved choice.
+  final SomaCardStyle? style;
+  final SomaCardAccent? accent;
+
+  @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.10),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
+    final st = style ?? SomaRobotTheme.cardStyle.value;
+    final ac = (accent ?? SomaRobotTheme.cardAccent.value).color;
+    const radius = BorderRadius.all(Radius.circular(24));
+    final shadow = [BoxShadow(color: Colors.black.withValues(alpha: st.dark ? 0.22 : 0.10), blurRadius: 18, offset: const Offset(0, 8))];
+
+    Widget pattern(CustomPainter painter) => Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: painter)));
+    final body = Padding(padding: padding, child: child);
+
+    switch (st) {
+      case SomaCardStyle.glass:
+        // Frosted: the chat background shows through, blurred.
+        return ClipRRect(
+          borderRadius: radius,
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Colors.white.withValues(alpha: 0.24), Colors.white.withValues(alpha: 0.10)],
+                ),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+              ),
+              child: body,
+            ),
           ),
-        ],
+        );
+      case SomaCardStyle.midnight:
+        return Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            color: const Color(0xFF14151B),
+            border: Border.all(color: ac.withValues(alpha: 0.45)),
+            boxShadow: [...shadow, BoxShadow(color: ac.withValues(alpha: 0.25), blurRadius: 24, spreadRadius: -6)],
+          ),
+          child: Stack(children: [
+            Positioned(right: -60, top: -60, child: _Glow(color: ac, size: 180)),
+            body,
+          ]),
+        );
+      case SomaCardStyle.aurora:
+        final h = HSLColor.fromColor(ac);
+        return Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              // Deep night into the accent, then a neighbouring hue: rich, never muddy.
+              colors: [
+                const Color(0xFF0B1033),
+                h.withSaturation(math.min(1, h.saturation + 0.1)).withLightness(0.36).toColor(),
+                h.withHue((h.hue - 30) % 360).withLightness(0.46).toColor(),
+              ],
+              stops: const [0, 0.6, 1],
+            ),
+            boxShadow: shadow,
+          ),
+          child: Stack(children: [
+            Positioned(left: -50, bottom: -70, child: _Glow(color: h.withHue((h.hue + 40) % 360).toColor(), size: 200, strength: 0.28)),
+            Positioned(right: -40, top: -50, child: _Glow(color: Colors.white, size: 140, strength: 0.12)),
+            pattern(_DotsPainter(color: Colors.white.withValues(alpha: 0.07), gap: 16)),
+            body,
+          ]),
+        );
+      case SomaCardStyle.dotted:
+        return Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(borderRadius: radius, color: Colors.white, boxShadow: shadow),
+          child: Stack(children: [pattern(_DotsPainter(color: ac.withValues(alpha: 0.13), gap: 14)), body]),
+        );
+      case SomaCardStyle.doodles:
+        final set = SomaRobotTheme.doodle.value == SomaDoodle.none ? SomaDoodle.mixed : SomaRobotTheme.doodle.value;
+        return Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(borderRadius: radius, color: Colors.white, boxShadow: shadow),
+          child: Stack(children: [
+            pattern(SomaDoodlePainter(icons: set.icons, color: ac.withValues(alpha: 0.07), cell: 46)),
+            body,
+          ]),
+        );
+      case SomaCardStyle.soft:
+        return Container(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color.lerp(Colors.white, ac, 0.07)!, Colors.white],
+            ),
+            border: Border.all(color: ac.withValues(alpha: 0.16)),
+            boxShadow: [BoxShadow(color: ac.withValues(alpha: 0.16), blurRadius: 20, offset: const Offset(0, 8))],
+          ),
+          child: body,
+        );
+      case SomaCardStyle.classic:
+        return Container(
+          decoration: BoxDecoration(borderRadius: radius, color: Colors.white, boxShadow: shadow),
+          child: body,
+        );
+    }
+  }
+}
+
+/// A soft round light, for the dark card styles.
+class _Glow extends StatelessWidget {
+  const _Glow({required this.color, required this.size, this.strength = 0.35});
+  final Color color;
+  final double size;
+  final double strength;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(colors: [color.withValues(alpha: strength), color.withValues(alpha: 0)]),
+          ),
+        ),
+      );
+}
+
+/// A calm grid of dots.
+class _DotsPainter extends CustomPainter {
+  _DotsPainter({required this.color, required this.gap});
+  final Color color;
+  final double gap;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    for (var y = gap / 2; y < size.height; y += gap) {
+      for (var x = gap / 2; x < size.width; x += gap) {
+        canvas.drawCircle(Offset(x, y), 1.2, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DotsPainter old) => old.color != color || old.gap != gap;
+}
+
+/// A small answer card with sample numbers, for the Personalise Soma previews.
+class SomaAnswerCardPreview extends StatelessWidget {
+  const SomaAnswerCardPreview({super.key, this.compact = false});
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: SomaRobotTheme.all,
+      builder: (_, __) => SomaAnswerCard(
+        padding: EdgeInsets.all(compact ? 12 : 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Keza · Balance', style: TextStyle(fontFamily: _display, color: _Palette.muted, fontSize: compact ? 11 : 12.5, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Text('5,000 RWF', style: TextStyle(fontFamily: _display, color: _Palette.blue, fontSize: compact ? 20 : 26, fontWeight: FontWeight.w800)),
+            SizedBox(height: compact ? 8 : 10),
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10, vertical: compact ? 5 : 6),
+              decoration: BoxDecoration(color: _Palette.tint, borderRadius: BorderRadius.circular(10)),
+              child: Text('Canteen · −800 RWF', style: TextStyle(fontFamily: _body, color: _Palette.ink, fontSize: compact ? 11 : 12.5, fontWeight: FontWeight.w600)),
+            ),
+          ],
+        ),
       ),
-      child: child,
     );
   }
 }
@@ -271,7 +491,7 @@ class _Avatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: _Palette.tint,
         shape: BoxShape.circle,
       ),
@@ -321,7 +541,7 @@ class _StudentHeader extends StatelessWidget {
                 _str(student, 'student_name'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: _Palette.ink,
                   fontFamily: _display,
                   fontWeight: FontWeight.w700,
@@ -334,7 +554,7 @@ class _StudentHeader extends StatelessWidget {
                   subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: _Palette.muted,
                     fontFamily: _body,
                     fontWeight: FontWeight.w600,
@@ -358,7 +578,7 @@ class _CardTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text.toUpperCase(),
-      style: const TextStyle(
+      style: TextStyle(
         color: _Palette.muted,
         fontFamily: _display,
         fontWeight: FontWeight.w700,
@@ -374,12 +594,12 @@ class _Amount extends StatelessWidget {
   final dynamic value;
   final String currency;
   final double size;
-  final Color color;
+  final Color? color;
   const _Amount({
     required this.value,
     required this.currency,
     this.size = 34,
-    this.color = _Palette.ink,
+    this.color,
   });
 
   @override
@@ -395,7 +615,7 @@ class _Amount extends StatelessWidget {
           Text(
             formatMoney(value),
             style: TextStyle(
-              color: color,
+              color: color ?? _Palette.ink,
               fontFamily: _display,
               fontWeight: FontWeight.w800,
               fontSize: size,
@@ -457,7 +677,7 @@ class _BalanceCard extends StatelessWidget {
                   const SizedBox(height: 10),
                   Text(
                     '${_str(labels, 'daily_limit')}: ${formatMoney(dailyLimit)} $currency',
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _Palette.muted,
                       fontFamily: _body,
                       fontWeight: FontWeight.w600,
@@ -488,7 +708,7 @@ class _WalletCard extends StatelessWidget {
           Container(
             width: 46,
             height: 46,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: _Palette.tint,
               shape: BoxShape.circle,
             ),
@@ -542,7 +762,7 @@ class _ChildrenCard extends StatelessWidget {
           const SizedBox(height: 6),
           for (int i = 0; i < items.length; i++) ...[
             if (i > 0)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(horizontal: 10),
                 child: Divider(height: 1, color: _Palette.line),
               ),
@@ -593,7 +813,7 @@ class _ChildRow extends StatelessWidget {
                       _str(student, 'student_name'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: _Palette.ink,
                         fontFamily: _display,
                         fontWeight: FontWeight.w700,
@@ -605,7 +825,7 @@ class _ChildRow extends StatelessWidget {
                       _str(student, 'school_name'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: _Palette.muted,
                         fontFamily: _body,
                         fontWeight: FontWeight.w600,
@@ -630,7 +850,7 @@ class _ChildRow extends StatelessWidget {
                   ),
                   Text(
                     currency,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _Palette.muted,
                       fontFamily: _display,
                       fontWeight: FontWeight.w700,
@@ -640,7 +860,7 @@ class _ChildRow extends StatelessWidget {
                 ],
               ),
               const SizedBox(width: 4),
-              const Icon(
+              Icon(
                 Icons.chevron_right_rounded,
                 color: _Palette.muted,
                 size: 22,
@@ -670,7 +890,7 @@ class _TransactionsCard extends StatelessWidget {
           _CardTitle(_str(block, 'title')),
           const SizedBox(height: 6),
           for (int i = 0; i < items.length; i++) ...[
-            if (i > 0) const Divider(height: 1, color: _Palette.line),
+            if (i > 0) Divider(height: 1, color: _Palette.line),
             _TransactionRow(item: items[i], labels: labels),
           ],
         ],
@@ -735,7 +955,7 @@ class _TransactionRow extends StatelessWidget {
                   _str(item, 'title'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: _Palette.ink,
                     fontFamily: _display,
                     fontWeight: FontWeight.w700,
@@ -915,7 +1135,7 @@ class _StudentCodeCardState extends State<_StudentCodeCard> {
                     if (hint.isNotEmpty)
                       Text(
                         hint,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: _body,
                           fontSize: 13,
                           color: _Palette.muted,
@@ -938,7 +1158,7 @@ class _StudentCodeCardState extends State<_StudentCodeCard> {
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _submit(),
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: _display,
               fontSize: 24,
               letterSpacing: 6,
@@ -972,7 +1192,8 @@ class _StudentCodeCardState extends State<_StudentCodeCard> {
             child: FilledButton.icon(
               onPressed: _ready ? _submit : null,
               style: FilledButton.styleFrom(
-                backgroundColor: _Palette.blue,
+                backgroundColor: _Palette.button,
+                foregroundColor: _Palette.onButton,
                 disabledBackgroundColor: _Palette.line,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
@@ -1111,7 +1332,7 @@ class _TopupConfirmCardState extends State<_TopupConfirmCard> {
                   const SizedBox(height: 3),
                   Text(
                     detail,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _Palette.ink,
                       fontFamily: _body,
                       fontWeight: FontWeight.w600,
@@ -1196,11 +1417,11 @@ class _TopupConfirmCardState extends State<_TopupConfirmCard> {
                     child: ElevatedButton(
                       onPressed: sending ? null : _confirm,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _Palette.blue,
+                        backgroundColor: _Palette.button,
                         disabledBackgroundColor:
-                            _Palette.blue.withValues(alpha: 0.6),
-                        foregroundColor: Colors.white,
-                        disabledForegroundColor: Colors.white,
+                            _Palette.button.withValues(alpha: 0.6),
+                        foregroundColor: _Palette.onButton,
+                        disabledForegroundColor: _Palette.onButton,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -1210,12 +1431,12 @@ class _TopupConfirmCardState extends State<_TopupConfirmCard> {
                           ? Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                const SizedBox(
+                                SizedBox(
                                   width: 18,
                                   height: 18,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2.2,
-                                    color: Colors.white,
+                                    color: _Palette.onButton,
                                   ),
                                 ),
                                 const SizedBox(width: 10),
@@ -1285,7 +1506,7 @@ class _TopupConfirmCardState extends State<_TopupConfirmCard> {
                   _str(_labels, 'fee'),
                   '${formatMoney(block['fee'])} $currency',
                 ),
-                const Divider(height: 14, color: _Palette.line),
+                Divider(height: 14, color: _Palette.line),
                 _line(
                   _str(_labels, 'total'),
                   '${formatMoney(block['charge'])} $currency',
@@ -1309,7 +1530,7 @@ class _TopupConfirmCardState extends State<_TopupConfirmCard> {
                 Expanded(
                   child: Text(
                     payWith,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _Palette.muted,
                       fontFamily: _body,
                       fontWeight: FontWeight.w600,
@@ -1380,7 +1601,8 @@ class _ReportScanCard extends StatelessWidget {
                 ),
               ),
               style: FilledButton.styleFrom(
-                backgroundColor: _Palette.blue,
+                backgroundColor: _Palette.button,
+                foregroundColor: _Palette.onButton,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),

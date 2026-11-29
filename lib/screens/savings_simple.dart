@@ -18,11 +18,72 @@ const _ink = Color(0xFF11142D);
 const _soft = Color(0xFF5B6280);
 const _tabular = [FontFeature.tabularFigures()];
 
-// Black cards: calm, high contrast, the same on the blue and the light background.
-const _card = Color(0xFF111215);
+// The app's look: the deep navy-to-blue "Soma savings" card (as on the Students
+// page) for what matters most, white cards with dark text for the rest.
+const _card = Color(0xFF0B1A6B);              // the navy card's middle colour (plain fills)
 const _cardLine = Color(0x1FFFFFFF);
 const _onCardSoft = Color(0xB3FFFFFF);
-const _mint = Color(0xFF4ADE80);
+const _mint = Color(0xFF4ADE80);              // green on the navy card
+const _green = Color(0xFF0E9F6E);             // green on white
+const _white = Colors.white;
+const _line = Color(0xFFE9ECF5);
+const _navy = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFF0A1550), Color(0xFF0B1A6B), Color(0xFF1230E0)],
+  stops: [0, 0.55, 1],
+);
+
+/// The navy "Soma savings" card, with the quiet rings of a bank card.
+class _NavyCard extends StatelessWidget {
+  const _NavyCard({required this.child, this.margin = const EdgeInsets.fromLTRB(20, 0, 20, 12)});
+  final Widget child;
+  final EdgeInsets margin;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget ring(double size) => Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white.withValues(alpha: 0.06), width: 1.2)),
+        );
+    return Container(
+      margin: margin,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: _navy,
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        boxShadow: [BoxShadow(color: const Color(0xFF000A4D).withValues(alpha: 0.30), blurRadius: 22, offset: const Offset(0, 10))],
+      ),
+      child: Stack(children: [
+        Positioned(right: -70, top: -90, child: ring(240)),
+        Positioned(right: -30, top: -50, child: ring(160)),
+        Padding(padding: const EdgeInsets.fromLTRB(20, 20, 20, 18), child: child),
+      ]),
+    );
+  }
+}
+
+/// A white card with dark text, softly lifted from the page.
+class _WhiteCard extends StatelessWidget {
+  const _WhiteCard({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+      decoration: BoxDecoration(
+        color: _white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [BoxShadow(color: const Color(0xFF0B1A6B).withValues(alpha: 0.08), blurRadius: 18, offset: const Offset(0, 6))],
+      ),
+      child: child,
+    );
+  }
+}
 
 String get _lang => switch (languageService.currentLanguageCode) { 'rw' => 'rw', 'fr' => 'fr', _ => 'en' };
 /// The text for [key]: the version edited in the admin panel when there is
@@ -116,10 +177,8 @@ class _SavingsSimpleState extends State<SavingsSimple> {
         ),
 
         // ── What it means, with real francs
-        Container(
+        _NavyCard(
           margin: const EdgeInsets.fromLTRB(20, 22, 20, 0),
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
-          decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(24)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -277,9 +336,14 @@ class _Choice extends StatelessWidget {
           margin: margin,
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
           decoration: BoxDecoration(
-            color: selected ? _blue : _card,
+            // Chosen: the navy savings card. Not chosen: a plain white card.
+            gradient: selected ? _navy : null,
+            color: selected ? null : _white,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: selected ? Colors.white : Colors.transparent, width: 2.5),
+            border: Border.all(color: selected ? Colors.white.withValues(alpha: 0.18) : _line, width: 1.5),
+            boxShadow: [
+              BoxShadow(color: const Color(0xFF0B1A6B).withValues(alpha: selected ? 0.28 : 0.06), blurRadius: selected ? 18 : 10, offset: const Offset(0, 6)),
+            ],
           ),
           child: Row(
             children: [
@@ -289,10 +353,10 @@ class _Choice extends StatelessWidget {
                 height: 30,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: selected ? Colors.white : Colors.transparent,
-                  border: Border.all(color: selected ? Colors.white : const Color(0x66FFFFFF), width: 2.5),
+                  color: selected ? _mint : Colors.transparent,
+                  border: Border.all(color: selected ? _mint : const Color(0xFFC6CCE0), width: 2.5),
                 ),
-                child: selected ? const Icon(Icons.check_rounded, color: _blue, size: 20) : null,
+                child: selected ? const Icon(Icons.check_rounded, color: _card, size: 20) : null,
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -304,17 +368,17 @@ class _Choice extends StatelessWidget {
                       runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(name, style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+                        Text(name, style: TextStyle(fontFamily: 'gilroy', color: selected ? Colors.white : _ink, fontSize: 20, fontWeight: FontWeight.w800)),
                         if (badge != null)
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                            decoration: BoxDecoration(color: const Color(0x3316A34A), borderRadius: BorderRadius.circular(999)),
-                            child: Text(badge!, style: const TextStyle(fontFamily: 'gilroy', color: _mint, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                            decoration: BoxDecoration(color: selected ? const Color(0x334ADE80) : const Color(0xFFE7F7F0), borderRadius: BorderRadius.circular(999)),
+                            child: Text(badge!, style: TextStyle(fontFamily: 'gilroy', color: selected ? _mint : _green, fontSize: 12.5, fontWeight: FontWeight.w700)),
                           ),
                       ],
                     ),
                     const SizedBox(height: 3),
-                    Text(detail, style: TextStyle(fontFamily: 'gilroy', color: selected ? Colors.white : _onCardSoft, fontSize: 16, fontFeatures: const [FontFeature.tabularFigures()])),
+                    Text(detail, style: TextStyle(fontFamily: 'gilroy', color: selected ? _onCardSoft : _soft, fontSize: 16, fontFeatures: const [FontFeature.tabularFigures()])),
                   ],
                 ),
               ),
@@ -337,7 +401,7 @@ class _Check extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         children: [
-          Icon(CupertinoIcons.checkmark_alt, color: color, size: 22),
+          Icon(CupertinoIcons.checkmark_alt_circle_fill, color: color == Colors.white ? _mint : _green, size: 22),
           const SizedBox(width: 12),
           Expanded(child: Text(text, style: TextStyle(fontFamily: 'gilroy', color: color, fontSize: 17, height: 1.3))),
         ],
@@ -402,14 +466,14 @@ class _SavingsOnState extends State<SavingsOn> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
         padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.paddingOf(ctx).bottom + 20),
-        decoration: const BoxDecoration(color: Color(0xFF1A1B1F), borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        decoration: const BoxDecoration(color: Color(0xFFF4F6FC), borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(width: 40, height: 5, decoration: BoxDecoration(color: const Color(0x33FFFFFF), borderRadius: BorderRadius.circular(3))),
+            Container(width: 40, height: 5, decoration: BoxDecoration(color: const Color(0x2611142D), borderRadius: BorderRadius.circular(3))),
             const SizedBox(height: 18),
             Text(_say('savings.simple.how_much', 'Tubike angahe?', 'How much should we keep?', 'Combien garder ?'),
-                style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
+                style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 21, fontWeight: FontWeight.w800)),
             const SizedBox(height: 14),
             for (var i = 0; i < options.length; i++)
               Padding(
@@ -453,7 +517,7 @@ class _SavingsOnState extends State<SavingsOn> {
         ),
 
         // ── 1. How much is saved
-        _BlackCard(
+        _NavyCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -511,16 +575,16 @@ class _SavingsOnState extends State<SavingsOn> {
         ),
 
         // ── 2. What is kept, Change and Pause
-        _BlackCard(
+        _WhiteCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(_say('savings.on.keeping', 'Tubika {amount} kuri buri 1,000 RWF', 'We keep {amount} from every 1,000 RWF', 'On garde {amount} sur chaque 1 000 RWF',
                       {'amount': _rwf(_kept(1000, d.rate))}),
-                  style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800, height: 1.3, fontFeatures: _tabular)),
+                  style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 19, fontWeight: FontWeight.w800, height: 1.3, fontFeatures: _tabular)),
               const SizedBox(height: 4),
               Text(_say('savings.on.when', 'Igihe cyose {first} aguze ikintu ku ishuri.', 'Each time {first} buys something at school.', 'Chaque fois que {first} achète à l\'école.', {'first': first}),
-                  style: const TextStyle(fontFamily: 'gilroy', color: _onCardSoft, fontSize: 15.5, height: 1.35)),
+                  style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 15.5, height: 1.35)),
               const SizedBox(height: 16),
               Row(
                 children: [
@@ -528,7 +592,7 @@ class _SavingsOnState extends State<SavingsOn> {
                     child: SizedBox(
                       height: 54,
                       child: FilledButton(
-                        style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: _card, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                        style: FilledButton.styleFrom(backgroundColor: _blue, foregroundColor: Colors.white, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
                         onPressed: _busy ? null : _change,
                         child: Text(_say('savings.on.change', 'Hindura', 'Change', 'Modifier'), style: const TextStyle(fontFamily: 'gilroy', fontSize: 17, fontWeight: FontWeight.w800)),
                       ),
@@ -539,11 +603,11 @@ class _SavingsOnState extends State<SavingsOn> {
                     child: SizedBox(
                       height: 54,
                       child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Color(0x4DFFFFFF), width: 1.5),
+                        style: OutlinedButton.styleFrom(foregroundColor: _ink, side: const BorderSide(color: Color(0xFFD5DAE8), width: 1.5),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
                         onPressed: _busy ? null : _pause,
                         child: _busy
-                            ? const CupertinoActivityIndicator(color: Colors.white)
+                            ? const CupertinoActivityIndicator(color: _ink)
                             : Text(_say('savings.on.pause', 'Hagarika', 'Pause', 'Pause'), style: const TextStyle(fontFamily: 'gilroy', fontSize: 17, fontWeight: FontWeight.w700)),
                       ),
                     ),
@@ -555,19 +619,19 @@ class _SavingsOnState extends State<SavingsOn> {
         ),
 
         // ── 3. The latest savings
-        _BlackCard(
+        _WhiteCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(_say('savings.on.latest', 'Ibiheruka', 'Latest', 'Derniers'),
-                  style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                  style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(height: 6),
               if (events.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Text(_say('savings.on.empty', 'Nta biraziganywa. Bizatangira {first} naguraho ikintu.', 'Nothing saved yet. It starts with {first}\'s next purchase.',
                       'Rien encore. Cela commence au prochain achat de {first}.', {'first': first}),
-                      style: const TextStyle(fontFamily: 'gilroy', color: _onCardSoft, fontSize: 15.5, height: 1.4)),
+                      style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 15.5, height: 1.4)),
                 )
               else
                 for (var i = 0; i < events.length; i++) _EventRow(e: events[i], last: i == events.length - 1),
@@ -575,21 +639,6 @@ class _SavingsOnState extends State<SavingsOn> {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _BlackCard extends StatelessWidget {
-  const _BlackCard({required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-      decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(24)),
-      child: child,
     );
   }
 }
@@ -616,14 +665,14 @@ class _EventRow extends StatelessWidget {
     final where = '${e['merchant'] ?? ''}'.trim();
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(border: last ? null : const Border(bottom: BorderSide(color: _cardLine))),
+      decoration: BoxDecoration(border: last ? null : const Border(bottom: BorderSide(color: _line))),
       child: Row(
         children: [
           Container(
             width: 40,
             height: 40,
-            decoration: BoxDecoration(color: released ? const Color(0x1AFFFFFF) : const Color(0x2616A34A), shape: BoxShape.circle),
-            child: Icon(released ? CupertinoIcons.arrow_turn_up_left : CupertinoIcons.plus, color: released ? Colors.white : _mint, size: 19),
+            decoration: BoxDecoration(color: released ? const Color(0xFFF0F2F8) : const Color(0xFFE7F7F0), shape: BoxShape.circle),
+            child: Icon(released ? CupertinoIcons.arrow_turn_up_left : CupertinoIcons.plus, color: released ? _soft : _green, size: 19),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -636,15 +685,15 @@ class _EventRow extends StatelessWidget {
                       : (where.isEmpty ? _say('savings.on.purchase', 'Ku kugura', 'From a purchase', 'Sur un achat') : where),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
+                  style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 16, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 2),
-                Text(_when('${e['at'] ?? ''}'), style: const TextStyle(fontFamily: 'gilroy', color: _onCardSoft, fontSize: 13.5)),
+                Text(_when('${e['at'] ?? ''}'), style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 13.5)),
               ],
             ),
           ),
           Text('${released ? '−' : '+'}${_rwf(amount)}',
-              style: TextStyle(fontFamily: 'gilroy', color: released ? Colors.white : _mint, fontSize: 16, fontWeight: FontWeight.w800, fontFeatures: _tabular)),
+              style: TextStyle(fontFamily: 'gilroy', color: released ? _soft : _green, fontSize: 16, fontWeight: FontWeight.w800, fontFeatures: _tabular)),
         ],
       ),
     );

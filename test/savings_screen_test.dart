@@ -104,7 +104,10 @@ void main() {
 
   testWidgets('savings page draws with savings', (tester) async {
     await render(tester, SavingsScreen(studentId: 'S1', studentName: 'Keza Uwase', data: sample()), 'savings_page');
-    // Three black cards: saved, what is kept (Change / Pause), latest.
+    // On the parent's chat background (colour + doodles), one top bar, then the
+    // navy savings card and two white cards: saved, what is kept (Change / Pause), latest.
+    expect(find.byType(SomaChatBackground), findsOneWidget);
+    expect(find.text('Savings'), findsOneWidget);
     expect(find.text("Keza's savings"), findsOneWidget);
     expect(find.text('1,850 RWF'), findsOneWidget);
     expect(find.text('+900 RWF this month'), findsOneWidget);

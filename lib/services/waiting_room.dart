@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -34,7 +36,11 @@ class WaitingRoom {
     if (_busy) return;
     _busy = true;
     try {
-      final res = await _dio.post('$Base_Url/app/queue/join', data: {'device': await _deviceId()});
+      final res = await _dio.post(
+        '$Base_Url/app/queue/join',
+        data: {'device': await _deviceId()},
+        options: Options(headers: await _networkHeaders()),
+      );
       _apply(res.data);
     } on DioException catch (e) {
       if (e.response?.statusCode == 403) {
@@ -47,6 +53,41 @@ class WaitingRoom {
     } finally {
       _busy = false;
     }
+  }
+
+  /// The phone's time zone and whether a VPN is on: the panel shows VPN users
+  /// in purple. Only these two facts are sent, nothing else about the network.
+  static Future<Map<String, String>> _networkHeaders() async {
+    final headers = <String, String>{
+      'X-Somakadi-TZ': DateTime.now().timeZoneOffset.inMinutes.toString(),
+    };
+    final device = await _deviceLabel();
+    if (device != null) headers['X-Somakadi-Device'] = device;
+    try {
+      final kinds = await Connectivity().checkConnectivity().timeout(const Duration(seconds: 2));
+      if (kinds.contains(ConnectivityResult.vpn)) headers['X-Somakadi-Net'] = 'vpn';
+    } catch (_) {}
+    return headers;
+  }
+
+  static String? _deviceText;
+
+  /// "brand|model|os|version", e.g. "samsung|SM-A515F|Android|13", so the
+  /// panel can tell which phone a session is on. Read once per launch.
+  static Future<String?> _deviceLabel() async {
+    if (_deviceText != null) return _deviceText;
+    String clean(String v) => v.replaceAll('|', ' ').trim();
+    try {
+      final info = DeviceInfoPlugin();
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final a = await info.androidInfo;
+        _deviceText = '${clean(a.brand)}|${clean(a.model)}|Android|${clean(a.version.release)}';
+      } else if (defaultTargetPlatform == TargetPlatform.iOS) {
+        final i = await info.iosInfo;
+        _deviceText = 'Apple|${clean(i.utsname.machine)}|iOS|${clean(i.systemVersion)}';
+      }
+    } catch (_) {}
+    return _deviceText;
   }
 
   /// The app went to the background: stop the heartbeat (the room is freed after a while).

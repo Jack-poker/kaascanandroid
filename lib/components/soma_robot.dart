@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:kaascan/components/agentic_ui.dart';
 import 'package:kaascan/Api/config.dart' show floatingSomaRobot;
 import 'package:kaascan/services/soma_audio.dart';
 import 'package:lottie/lottie.dart';
@@ -98,6 +99,45 @@ enum SomaBarColor {
 
   final String label;
   final Color? color;
+}
+
+/// How Soma's answer cards look (balances, children, transactions, top-ups…).
+/// [dark] styles carry white text.
+enum SomaCardStyle {
+  classic('Classic', false),
+  dotted('Dotted', false),
+  doodles('Doodles', false),
+  soft('Soft', false),
+  glass('Glass', true),
+  midnight('Midnight', true),
+  aurora('Aurora', true);
+
+  const SomaCardStyle(this.label, this.dark);
+
+  final String label;
+  final bool dark;
+}
+
+/// The colour of amounts, buttons and highlights inside the answer cards.
+/// "App" follows the background picked above.
+enum SomaCardAccent {
+  app('App', null),
+  orange('Orange', somaBrandOrange),
+  green('Green', Color(0xFF0E9F6E)),
+  purple('Purple', Color(0xFF7C3AED)),
+  pink('Pink', Color(0xFFE11D74)),
+  gold('Gold', Color(0xFFD99A00)),
+  /// Any colour the parent mixes with the three sliders.
+  custom('Mine', null);
+
+  const SomaCardAccent(this.label, this.base);
+
+  final String label;
+  final Color? base;
+
+  Color get color => this == custom
+      ? SomaRobotTheme.customAccent.value
+      : base ?? SomaRobotTheme.background.value.color;
 }
 
 /// WhatsApp-style doodle sets drawn faintly behind the chat.
@@ -224,13 +264,27 @@ class SomaRobotTheme {
       ValueNotifier(SomaDoodle.school);
   static final ValueNotifier<SomaBarColor> bar =
       ValueNotifier(SomaBarColor.classic);
+  static final ValueNotifier<SomaCardStyle> cardStyle =
+      ValueNotifier(SomaCardStyle.classic);
+  static final ValueNotifier<SomaCardAccent> cardAccent =
+      ValueNotifier(SomaCardAccent.app);
+
+  /// The "Mine" card accent: colour (hue), strength (saturation) and brightness.
+  static double accentHue = 330, accentStrength = 0.8, accentBrightness = 0.5;
+  static final ValueNotifier<Color> customAccent =
+      ValueNotifier(accentColor(330, 0.8, 0.5));
+
+  /// Brightness is kept between 0.22 and 0.62 so amounts read on white cards
+  /// and button text stays legible.
+  static Color accentColor(double hue, double strength, double brightness) =>
+      HSLColor.fromAHSL(1, hue % 360, strength.clamp(0.0, 1.0), 0.22 + 0.40 * brightness.clamp(0.0, 1.0)).toColor();
 
   /// On other tabs, the robot floats above the bottom bar and opens Soma in a
   /// pop-up; off, it stays in its tab. Defaults to config.dart.
   static final ValueNotifier<bool> floating = ValueNotifier(floatingSomaRobot);
 
   static Listenable get all =>
-      Listenable.merge([color, bubble, background, doodle, bar]);
+      Listenable.merge([color, bubble, background, doodle, bar, cardStyle, cardAccent, customAccent]);
 
   static bool _loaded = false;
 
@@ -251,6 +305,12 @@ class SomaRobotTheme {
         SomaDoodle.values, p.getString('soma_doodle'), SomaDoodle.school);
     bar.value = _pick(
         SomaBarColor.values, p.getString('soma_bar_color'), SomaBarColor.classic);
+    cardStyle.value = _pick(SomaCardStyle.values, p.getString('soma_card_style'), SomaCardStyle.classic);
+    cardAccent.value = _pick(SomaCardAccent.values, p.getString('soma_card_accent'), SomaCardAccent.app);
+    accentHue = p.getDouble('soma_accent_hue') ?? accentHue;
+    accentStrength = p.getDouble('soma_accent_strength') ?? accentStrength;
+    accentBrightness = p.getDouble('soma_accent_brightness') ?? accentBrightness;
+    customAccent.value = accentColor(accentHue, accentStrength, accentBrightness);
     customHue = p.getDouble('soma_custom_hue') ?? customHue;
     customDepth = p.getDouble('soma_custom_depth') ?? customDepth;
     customColor.value = somaMixColor(customHue, customDepth);
@@ -311,6 +371,32 @@ class SomaRobotTheme {
   static Future<void> setBar(SomaBarColor c) {
     bar.value = c;
     return _save('soma_bar_color', c);
+  }
+
+  static Future<void> setCardStyle(SomaCardStyle c) {
+    cardStyle.value = c;
+    return _save('soma_card_style', c);
+  }
+
+  static Future<void> setCardAccent(SomaCardAccent c) {
+    cardAccent.value = c;
+    return _save('soma_card_accent', c);
+  }
+
+  /// Mixes the "Mine" accent and selects it. Saved when a slider is let go.
+  static Future<void> setCustomAccent(double hue, double strength, double brightness, {bool save = false}) async {
+    accentHue = hue;
+    accentStrength = strength;
+    accentBrightness = brightness;
+    customAccent.value = accentColor(hue, strength, brightness);
+    if (cardAccent.value != SomaCardAccent.custom) cardAccent.value = SomaCardAccent.custom;
+    if (save) {
+      final p = await SharedPreferences.getInstance();
+      await p.setDouble('soma_accent_hue', hue);
+      await p.setDouble('soma_accent_strength', strength);
+      await p.setDouble('soma_accent_brightness', brightness);
+      await _save('soma_card_accent', SomaCardAccent.custom);
+    }
   }
 }
 
@@ -515,13 +601,45 @@ Future<void> showSomaColorPicker(BuildContext context) {
                       ),
                   ],
                 ),
+                const SizedBox(height: 22),
+                const _CardStyleChooser(),
+                const SizedBox(height: 18),
+                _SwatchSection(
+                  title: 'Card accent',
+                  items: [
+                    for (final c in SomaCardAccent.values)
+                      _Swatch(
+                        label: c.label,
+                        gradient: c == SomaCardAccent.custom && c != SomaRobotTheme.cardAccent.value
+                            ? const [Color(0xFFE11D48), Color(0xFFF59E0B), Color(0xFF16A34A), Color(0xFF2563EB), Color(0xFF9333EA)]
+                            : [c.color, c.color],
+                        icon: c == SomaCardAccent.custom ? Icons.colorize_rounded : null,
+                        checkColor: Colors.white,
+                        selected: c == SomaRobotTheme.cardAccent.value,
+                        onTap: () => c == SomaCardAccent.custom
+                            ? SomaRobotTheme.setCustomAccent(SomaRobotTheme.accentHue, SomaRobotTheme.accentStrength,
+                                SomaRobotTheme.accentBrightness, save: true)
+                            : SomaRobotTheme.setCardAccent(c),
+                      ),
+                  ],
+                ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOut,
+                  child: SomaRobotTheme.cardAccent.value == SomaCardAccent.custom
+                      ? const _AccentMixer()
+                      : const SizedBox(width: double.infinity),
+                ),
                 const SizedBox(height: 18),
                 Container(
                   decoration: BoxDecoration(
                     color: _sheetBlue.withValues(alpha: 0.05),
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: SwitchListTile.adaptive(
+                  // A see-through Material, so the row's tap ripple shows on the tinted box.
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: SwitchListTile.adaptive(
                     value: SomaRobotTheme.floating.value,
                     onChanged: SomaRobotTheme.setFloating,
                     activeTrackColor: _sheetBlue,
@@ -540,6 +658,7 @@ Future<void> showSomaColorPicker(BuildContext context) {
                           fontSize: 12,
                           color: _sheetInk.withValues(alpha: 0.6)),
                     ),
+                  ),
                   ),
                 ),
               ],
@@ -711,6 +830,225 @@ class _PreviewBars extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Three sliders for the "Mine" card accent: any colour, how vivid, how bright.
+/// The preview and every answer card follow while dragging.
+class _AccentMixer extends StatelessWidget {
+  const _AccentMixer();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: SomaRobotTheme.customAccent,
+      builder: (_, __) {
+        final h = SomaRobotTheme.accentHue, st = SomaRobotTheme.accentStrength, b = SomaRobotTheme.accentBrightness;
+        final now = SomaRobotTheme.customAccent.value;
+        void live(double hue, double strength, double brightness) => SomaRobotTheme.setCustomAccent(hue, strength, brightness);
+        void keep(double hue, double strength, double brightness) => SomaRobotTheme.setCustomAccent(hue, strength, brightness, save: true);
+        final hex = '#${now.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+        return Container(
+          margin: const EdgeInsets.only(top: 14),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+          decoration: BoxDecoration(color: _sheetBlue.withValues(alpha: 0.04), borderRadius: BorderRadius.circular(16)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 120),
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(color: now, borderRadius: BorderRadius.circular(10),
+                        boxShadow: [BoxShadow(color: now.withValues(alpha: 0.4), blurRadius: 10, offset: const Offset(0, 4))]),
+                  ),
+                  const SizedBox(width: 10),
+                  Text('Your colour', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _sheetInk.withValues(alpha: 0.85))),
+                  const Spacer(),
+                  Text(hex, style: TextStyle(fontSize: 12.5, fontFamily: 'monospace', color: _sheetInk.withValues(alpha: 0.55))),
+                ],
+              ),
+              _Track(
+                label: 'Colour',
+                colors: [for (var x = 0; x <= 360; x += 30) SomaRobotTheme.accentColor(x.toDouble(), st, b)],
+                value: h, max: 360,
+                onChanged: (v) => live(v, st, b), onEnd: (v) => keep(v, st, b),
+              ),
+              _Track(
+                label: 'Strength',
+                colors: [SomaRobotTheme.accentColor(h, 0, b), SomaRobotTheme.accentColor(h, 1, b)],
+                value: st, max: 1,
+                onChanged: (v) => live(h, v, b), onEnd: (v) => keep(h, v, b),
+              ),
+              _Track(
+                label: 'Brightness',
+                colors: [SomaRobotTheme.accentColor(h, st, 0), SomaRobotTheme.accentColor(h, st, 1)],
+                value: b, max: 1,
+                onChanged: (v) => live(h, st, v), onEnd: (v) => keep(h, st, v),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// One colour slider: a gradient track and a white knob.
+class _Track extends StatelessWidget {
+  const _Track({required this.label, required this.colors, required this.value, required this.max, required this.onChanged, required this.onEnd});
+  final String label;
+  final List<Color> colors;
+  final double value;
+  final double max;
+  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _sheetInk.withValues(alpha: 0.6))),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 30,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(height: 14, decoration: BoxDecoration(gradient: LinearGradient(colors: colors), borderRadius: BorderRadius.circular(999))),
+                SliderTheme(
+                  data: SliderThemeData(
+                    trackHeight: 14,
+                    activeTrackColor: Colors.transparent,
+                    inactiveTrackColor: Colors.transparent,
+                    overlayShape: SliderComponentShape.noOverlay,
+                    thumbColor: Colors.white,
+                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 12, elevation: 3),
+                  ),
+                  child: Slider(value: value.clamp(0, max), max: max, onChanged: onChanged, onChangeEnd: onEnd),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Answer cards": a live card on the chat background, and one small card per style.
+class _CardStyleChooser extends StatelessWidget {
+  const _CardStyleChooser();
+
+  @override
+  Widget build(BuildContext context) {
+    final current = SomaRobotTheme.cardStyle.value;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'ANSWER CARDS',
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.6, color: _sheetInk.withValues(alpha: 0.55)),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          "How Soma's answers look: balances, children, top-ups.",
+          style: TextStyle(fontSize: 12.5, color: _sheetInk.withValues(alpha: 0.6)),
+        ),
+        const SizedBox(height: 10),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: SizedBox(
+            height: 150,
+            child: SomaChatBackground(
+              cell: 44,
+              child: const Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 40),
+                  child: SomaAnswerCardPreview(),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 112,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: SomaCardStyle.values.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (_, i) {
+              final st = SomaCardStyle.values[i];
+              final on = st == current;
+              return Semantics(
+                button: true,
+                selected: on,
+                label: '${st.label} cards',
+                child: GestureDetector(
+                  onTap: () => SomaRobotTheme.setCardStyle(st),
+                  child: Column(
+                    children: [
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        width: 86,
+                        height: 84,
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          // Each little card sits on the chat colour, so Glass shows as glass.
+                          color: SomaRobotTheme.background.value.color,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: on ? _sheetBlue : Colors.transparent, width: 2.5),
+                        ),
+                        child: SomaAnswerCard(
+                          style: st,
+                          padding: const EdgeInsets.all(8),
+                          child: _MiniCardLines(dark: st.dark),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        st.label,
+                        style: TextStyle(fontSize: 12, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? _sheetBlue : _sheetInk.withValues(alpha: 0.7)),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Three little bars that stand for a card's words, in the style's colours.
+class _MiniCardLines extends StatelessWidget {
+  const _MiniCardLines({required this.dark});
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = dark ? Colors.white : _sheetInk;
+    final accent = SomaRobotTheme.cardAccent.value.color;
+    Widget bar(double w, Color c, double h) => Container(width: w, height: h, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(3)));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        bar(30, ink.withValues(alpha: 0.35), 4),
+        const SizedBox(height: 6),
+        bar(46, dark ? Color.lerp(accent, Colors.white, 0.45)! : accent, 8),
+        const SizedBox(height: 6),
+        bar(38, ink.withValues(alpha: 0.18), 6),
+      ],
     );
   }
 }
