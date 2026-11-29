@@ -1,3 +1,6 @@
+import 'package:kaascan/services/waiting_room.dart';
+import 'package:kaascan/screens/waiting_room_screen.dart';
+import 'package:kaascan/components/soma_robot.dart';
 import 'package:kaascan/services/soma_home_widget.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -133,7 +136,8 @@ Future<void> createOrUpdateKaaScanContact(List<String> numbers) async {
     );
     matches = matches.where((contact) {
       final displayName = (contact.displayName ?? '').toLowerCase();
-      return displayName.contains('kaascan');
+      // Older installs saved our numbers as "KaaScan": update that contact instead of adding another.
+      return displayName.contains('kaascan') || displayName.contains('somakadi');
     }).toList();
   } catch (e) {
     print('Contact query failed: $e');
@@ -142,11 +146,13 @@ Future<void> createOrUpdateKaaScanContact(List<String> numbers) async {
   final contact = matches.isNotEmpty
       ? matches.first
       : Contact(
-          displayName: 'KaaScan',
-          name: Name(first: 'KaaScan'),
+          displayName: 'Somakadi',
+          name: Name(first: 'Somakadi'),
         );
 
-  contact.organizations = [Organization(company: 'KaaScan')];
+  contact.displayName = 'Somakadi';
+  contact.name.first = 'Somakadi';
+  contact.organizations = [Organization(company: 'Somakadi')];
 
   final existing = contact.phones.map((phone) => phone.number).toSet();
   for (final number in numbers) {
@@ -233,10 +239,11 @@ Future<String?> retrieveAndroidId() async {
 
 void startBackgroundWS() async {
   const androidConfig = FlutterBackgroundAndroidConfig(
-    notificationTitle: "kaascan Running",
-    notificationText: "kaascan messaging service",
+    notificationTitle: "Somakadi",
+    notificationText: "Keeping messages from your children up to date",
     notificationImportance: AndroidNotificationImportance.high,
-    notificationIcon: AndroidResource(name: 'ic_launcher', defType: 'mipmap'),
+    // The white Soma robot: Android shows notification icons as a white shape.
+    notificationIcon: AndroidResource(name: 'ic_stat_soma', defType: 'drawable'),
   );
   bool success = await FlutterBackground.initialize(
     androidConfig: androidConfig,
@@ -349,6 +356,11 @@ void main() {
       // This runs early so push notifications start immediately.
       kaascan_sdk().subscribeToNtfy();
 
+      // The parent's chosen app colour, before the first screen paints.
+      try {
+        await SomaRobotTheme.ensureLoaded();
+      } catch (_) {}
+
       // 3. Start the app
       runApp(MyApp());
     },
@@ -376,6 +388,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     Get.put(DepositController());
     Get.put(DepositController(), tag: 'depositController');
     Get.put(AdsController());
+
+    // A room on the server (or a place in line when it's full).
+    WaitingRoom.join();
 
     // Deferred bootstrap for performance
     Future.microtask(() => _bootstrapApp());
@@ -474,6 +489,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.detached) {
+      WaitingRoom.leave();
+    } else if (state == AppLifecycleState.paused) {
+      WaitingRoom.pause();
+    } else if (state == AppLifecycleState.resumed) {
+      WaitingRoom.join();
+    }
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       print("App paused or detached, ensuring WS continues...");
@@ -568,7 +590,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                     ),
                     SizedBox(height: 16),
                     Text(
-                      'Kugirango ubashe gukoresha Kaascan neza, turagusaba uruhushya rwo kubika nimero zacu muri telephone yawe. Ibi biragufasha kutabura amakuru n\'ubutumwa bw\'ingenzi.',
+                      'Kugirango ubashe gukoresha Somakadi neza, turagusaba uruhushya rwo kubika nimero zacu muri telephone yawe. Ibi biragufasha kutabura amakuru n\'ubutumwa bw\'ingenzi.',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.spaceGrotesk(
                         fontSize: 15,
@@ -632,7 +654,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                                   } else {
                                     await createOrUpdateKaaScanContact(numbers);
                                     statusMessage =
-                                        'Byakunze! Nimero za Kaascan zabitswe.';
+                                        'Byakunze! Nimero za Somakadi zabitswe.';
                                     Future.delayed(
                                       Duration(milliseconds: 1000),
                                       () {
@@ -693,21 +715,26 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       navigatorKey: navigatorKey,
       scaffoldMessengerKey: scaffoldMessengerKey,
       debugShowCheckedModeBanner: false,
-      title: 'SomaKadi',
+      title: 'Somakadi',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         // Gilroy for every text that does not name its own font.
         fontFamily: 'Gilroy',
       ),
       home: Splashscreen(),
-      // Over every screen: the downtime notice while the server is unavailable.
+      // Over every screen: the waiting room when the server is full, and the
+      // downtime notice while the server is unavailable.
       builder: (context, child) => ValueListenableBuilder<bool>(
         valueListenable: ServerStatus.down,
-        builder: (context, down, _) => Stack(
-          children: [
-            if (child != null) child,
-            if (down) const Positioned.fill(child: DowntimeScreen()),
-          ],
+        builder: (context, down, _) => ValueListenableBuilder<QueueState>(
+          valueListenable: WaitingRoom.state,
+          builder: (context, queue, _) => Stack(
+            children: [
+              if (child != null) child,
+              if (!down && (queue.waiting || queue.blocked)) Positioned.fill(child: WaitingRoomScreen(state: queue)),
+              if (down) const Positioned.fill(child: DowntimeScreen()),
+            ],
+          ),
         ),
       ),
     );

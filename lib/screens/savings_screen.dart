@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,7 +10,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kaascan/Api/client.dart';
 import 'package:kaascan/Api/config.dart';
 import 'package:kaascan/components/soma_robot.dart';
+import 'package:kaascan/screens/savings_simple.dart';
 import '../services/language_service.dart';
+import 'package:kaascan/utils/friendly_error.dart';
 
 // ── Colours (the app's blue and Soma's orange) ───────────────────────────────
 
@@ -18,7 +21,6 @@ const _blueDeep = Color(0xFF0019CD);
 const _orange = Color(0xFFFF3C00);
 const _ink = Color(0xFF11142D);
 const _soft = Color(0xFF646C9C);
-const _green = Color(0xFF16A34A);
 
 String _rwf(num v) => '${NumberFormat('#,###').format(v.round())} RWF';
 String _t(String key, String fallback) => languageService.t(key, fallback: fallback);
@@ -46,7 +48,60 @@ class SavingsData {
   double get progress => _d(milestone['progress']).clamp(0, 1).toDouble();
   List<Map> get weeks => List<Map>.from(raw['weeks'] ?? const []);
   List<Map> get events => List<Map>.from(raw['events'] ?? const []);
+
+  /// not_started (never switched on), paused, or blocked (by the school).
+  bool get blocked => offReason == 'blocked';
+  bool get paused => offReason == 'paused';
+  List<double> get rateOptions =>
+      ((autoSave['rate_options'] as List?) ?? const [2, 5, 10]).map((e) => (e as num).toDouble()).toList();
+  Map get insight => (raw['insight'] as Map?) ?? const {};
+  double get spent30d => _d(insight['spent_30d']);
+  int get purchases30d => (insight['purchases_30d'] as num?)?.toInt() ?? 0;
+  int get childrenSaving => (insight['children_saving'] as num?)?.toInt() ?? 0;
+
+  /// What this child would save per month / term / year at [rate], from last month's real purchases.
+  Map<String, double> projection(double rate) {
+    for (final p in List<Map>.from(insight['projections'] ?? const [])) {
+      if ((p['rate'] as num?)?.toDouble() == rate) {
+        return {'month': _d(p['month']), 'term': _d(p['term']), 'year': _d(p['year'])};
+      }
+    }
+    return const {'month': 0, 'term': 0, 'year': 0};
+  }
 }
+
+Future<String?> _token() async => (await SharedPreferences.getInstance()).getString('login_token');
+
+/// A guardian switches saving on (or changes the rate). Returns the fresh report.
+Future<SavingsData> activateSavings(String studentId, double rate) async {
+  final res = await api_Call.post(
+    '$Base_Url/students/$studentId/savings/activate',
+    data: {'rate': rate},
+    options: Options(
+      headers: {'Authorization': 'Bearer ${await _token()}'},
+      // 4xx come back as answers, so the parent sees the server's reason.
+      validateStatus: (s) => s != null && s < 500,
+    ),
+  );
+  if (res.statusCode == 200 && res.data is Map) return SavingsData(Map<String, dynamic>.from(res.data));
+  throw Exception((res.data is Map ? res.data['detail'] : null) ?? 'Could not switch saving on');
+}
+
+/// Stops saving on new purchases; what is saved stays.
+Future<SavingsData> pauseSavings(String studentId) async {
+  final res = await api_Call.post(
+    '$Base_Url/students/$studentId/savings/pause',
+    options: Options(
+      headers: {'Authorization': 'Bearer ${await _token()}'},
+      // 4xx come back as answers, so the parent sees the server's reason.
+      validateStatus: (s) => s != null && s < 500,
+    ),
+  );
+  if (res.statusCode == 200 && res.data is Map) return SavingsData(Map<String, dynamic>.from(res.data));
+  throw Exception((res.data is Map ? res.data['detail'] : null) ?? 'Could not pause saving');
+}
+
+String _pct(double r) => '${r.toStringAsFixed(r % 1 == 0 ? 0 : 1)}%';
 
 /// GET /students/{id}/savings for the logged-in parent.
 Future<SavingsData?> fetchSavings(String studentId) async {
@@ -119,102 +174,56 @@ class _SavingsPreviewCardState extends State<SavingsPreviewCard> {
               final loading = snap.connectionState != ConnectionState.done;
               return GestureDetector(
                 onTap: _open,
-                child: Container(
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(26)),
-                  child: Stack(
-                    children: [
-                      // A warm orange glow behind Soma.
-                      Positioned(
-                        left: -40,
-                        top: -30,
-                        child: Container(
-                          width: 170,
-                          height: 170,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: RadialGradient(colors: [_orange.withValues(alpha: 0.16), _orange.withValues(alpha: 0)]),
+                child: _SavingsCardShell(
+                  child: loading
+                      ? const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 54),
+                          child: Center(child: CupertinoActivityIndicator(color: Colors.white)),
+                        )
+                      : d == null
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 40),
+                          child: Text(
+                            _t('savings.unavailable', "Couldn't load savings. Tap to try again."),
+                            style: TextStyle(fontFamily: 'gilroy', color: Colors.white.withValues(alpha: 0.8), fontSize: 14),
                           ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 8, 18, 16),
-                        child: Row(
+                        )
+                      : !d.on
+                      ? _PreviewInvite(d: d, first: first)
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            SizedBox(
-                              width: 112,
-                              height: 112,
-                              child: OverflowBox(
-                                maxWidth: 170,
-                                maxHeight: 170,
-                                child: SomaRobot(
-                                  size: 170,
-                                  mood: (d?.thisWeek ?? 0) > 0 ? SomaMood.jump : SomaMood.idle,
-                                ),
+                            Text(
+                              '$first ${_t('savings.has_saved', 'has saved')}',
+                              style: TextStyle(fontFamily: 'gilroy', color: Colors.white.withValues(alpha: 0.72), fontSize: 13),
+                            ),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                _rwf(d.saved),
+                                style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -0.5),
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: loading
-                                  ? const Padding(
-                                      padding: EdgeInsets.symmetric(vertical: 30),
-                                      child: Center(child: CupertinoActivityIndicator()),
-                                    )
-                                  : d == null
-                                  ? Text(
-                                      _t('savings.unavailable', "Couldn't load savings. Tap to try again."),
-                                      style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 14),
-                                    )
-                                  : Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          '$first ${_t('savings.has_saved', 'has saved')}',
-                                          style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 13.5),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(
-                                            _rwf(d.saved),
-                                            style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 28, fontWeight: FontWeight.w800),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        _ProgressBar(value: d.progress),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          d.nextGoal == null
-                                              ? _t('savings.all_goals', 'Every goal reached!')
-                                              : '${_t('savings.next_goal', 'Next goal')} ${_rwf(d.nextGoal!)}',
-                                          style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 12.5),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        Row(
-                                          children: [
-                                            if (d.thisWeek > 0)
-                                              _Chip(
-                                                '+${_rwf(d.thisWeek)} ${_t('savings.this_week_short', 'this week')}',
-                                                color: _green,
-                                              )
-                                            else
-                                              _Chip(
-                                                d.on ? '${d.rate.toStringAsFixed(d.rate % 1 == 0 ? 0 : 1)}% ${_t('savings.auto', 'auto-save')}' : _t('savings.paused', 'Auto-save paused'),
-                                                color: d.on ? _blue : _soft,
-                                              ),
-                                            const Spacer(),
-                                            const Icon(CupertinoIcons.chevron_right_circle_fill, color: _orange, size: 26),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
+                            const SizedBox(height: 12),
+                            _ProgressBar(value: d.progress, onDark: true),
+                            const SizedBox(height: 7),
+                            Text(
+                              d.nextGoal == null
+                                  ? _t('savings.all_goals', 'Every goal reached!')
+                                  : '${(d.progress * 100).round()}% · ${_t('savings.next_goal', 'Next goal')} ${_rwf(d.nextGoal!)}',
+                              style: TextStyle(fontFamily: 'gilroy', color: Colors.white.withValues(alpha: 0.72), fontSize: 12),
+                            ),
+                            const SizedBox(height: 12),
+                            _GlassChip(
+                              d.thisWeek > 0
+                                  ? '+${_rwf(d.thisWeek)} ${_t('savings.this_week_short', 'this week')}'
+                                  : '${_pct(d.rate)} ${_t('savings.auto', 'auto-save')}',
+                              icon: d.thisWeek > 0 ? CupertinoIcons.arrow_up_right : CupertinoIcons.repeat,
                             ),
                           ],
                         ),
-                      ),
-                    ],
-                  ),
                 ),
               );
             },
@@ -223,6 +232,111 @@ class _SavingsPreviewCardState extends State<SavingsPreviewCard> {
       ),
     );
   }
+}
+
+/// The savings card on the students page: a bank-card look with the
+/// saving student on the right.
+class _SavingsCardShell extends StatelessWidget {
+  const _SavingsCardShell({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF0A1550), Color(0xFF0B1A6B), Color(0xFF1230E0)],
+          stops: [0, 0.55, 1],
+        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        boxShadow: [BoxShadow(color: const Color(0xFF000A4D).withValues(alpha: 0.35), blurRadius: 24, offset: const Offset(0, 12))],
+      ),
+      child: Stack(
+        children: [
+          // Quiet card rings, like a bank card's guilloche.
+          Positioned(right: -70, top: -90, child: _ring(260)),
+          Positioned(right: -30, top: -50, child: _ring(180)),
+          Positioned(
+            right: -4,
+            bottom: 0,
+            child: SvgPicture.asset('assets/illustrations/student_saving.svg', height: 150, excludeFromSemantics: true),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 150, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 22,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(4),
+                        gradient: const LinearGradient(colors: [Color(0xFFFFD27A), Color(0xFFE0A63A)]),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'SOMA SAVINGS',
+                      style: TextStyle(fontFamily: 'gilroy', color: Colors.white.withValues(alpha: 0.85), fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.6),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                child,
+              ],
+            ),
+          ),
+          Positioned(
+            right: 12,
+            top: 12,
+            child: Icon(CupertinoIcons.chevron_right, color: Colors.white.withValues(alpha: 0.55), size: 18),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _ring(double size) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white.withValues(alpha: 0.06), width: 1.2)),
+  );
+}
+
+class _GlassChip extends StatelessWidget {
+  const _GlassChip(this.text, {required this.icon});
+  final String text;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, color: Colors.white, size: 13),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            text,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 // ── The savings page ─────────────────────────────────────────────────────────
@@ -251,6 +365,12 @@ class _SavingsScreenState extends State<SavingsScreen> {
     await f;
   }
 
+  /// A fresh report after switching on, pausing or changing the rate.
+  void _show(SavingsData d, {bool celebrate = false}) {
+    setState(() => _future = Future.value(d));
+    if (celebrate) _Celebration.show(context, widget.studentName.trim().split(' ').first, d.rate);
+  }
+
   @override
   Widget build(BuildContext context) {
     final first = widget.studentName.trim().split(' ').first;
@@ -266,16 +386,43 @@ class _SavingsScreenState extends State<SavingsScreen> {
             child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
               slivers: [
-                SliverToBoxAdapter(
-                  child: _Hero(first: first, data: d, loading: snap.connectionState != ConnectionState.done, embedded: widget.embedded),
-                ),
+                if (d == null)
+                  SliverToBoxAdapter(
+                    child: _Hero(first: first, data: d, loading: snap.connectionState != ConnectionState.done, embedded: widget.embedded),
+                  )
+                else if (!widget.embedded)
+                  SliverToBoxAdapter(child: _TopBar(title: _t('savings.title', 'Savings'))),
                 if (snap.connectionState == ConnectionState.done && d == null)
                   SliverToBoxAdapter(child: _Problem(onRetry: _reload))
-                else if (d != null) ...[
-                  SliverToBoxAdapter(child: _Stats(d)),
-                  SliverToBoxAdapter(child: _HowItWorks(d, first)),
-                  SliverToBoxAdapter(child: _WeeksChart(d)),
-                  SliverToBoxAdapter(child: _Activity(d, first)),
+                else if (d != null && !d.on) ...[
+                  // Not saving yet: one simple question with big choices, in the
+                  // parent's language. Blocked by the school: a plain notice.
+                  SliverToBoxAdapter(
+                    child: d.blocked
+                        ? _Invite(
+                      key: ValueKey('invite-${widget.studentId}'),
+                      data: d,
+                      first: first,
+                      studentId: widget.studentId,
+                      onActivated: (n) => _show(n, celebrate: true),
+                      onDark: widget.embedded,
+                    )
+                        : SavingsSimple(
+                            key: ValueKey('simple-${widget.studentId}'),
+                            data: d,
+                            first: first,
+                            studentId: widget.studentId,
+                            onActivated: (n) => _show(n, celebrate: true),
+                            onDark: widget.embedded,
+                          ),
+                  ),
+                  SliverToBoxAdapter(child: SizedBox(height: widget.embedded ? 150 : 40)),
+                ] else if (d != null) ...[
+                  // Saving is on: three simple black cards (saved, what is kept, latest).
+                  if (!widget.embedded) SliverToBoxAdapter(child: _TopBar(title: _t('savings.title', 'Savings'))),
+                  SliverToBoxAdapter(
+                    child: SavingsOn(key: ValueKey('on-${widget.studentId}'), data: d, first: first, studentId: widget.studentId, onChanged: _show, onDark: widget.embedded),
+                  ),
                   // Room for the floating nav bar when shown inside a tab.
                   SliverToBoxAdapter(child: SizedBox(height: widget.embedded ? 150 : 40)),
                 ],
@@ -288,7 +435,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
   }
 }
 
-/// Blue hero: Soma, the saved amount counting up, and the goal ring.
+/// The hero: a family saving together, the amount counting up, and the goal.
 class _Hero extends StatelessWidget {
   const _Hero({required this.first, required this.data, required this.loading, this.embedded = false});
   final String first;
@@ -311,7 +458,7 @@ class _Hero extends StatelessWidget {
               border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
             )
           : const BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2B4BFF), _blue, _blueDeep]),
+              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [_blue, _blueDeep, Color(0xFF0B1A6B)]),
               borderRadius: BorderRadius.vertical(bottom: Radius.circular(36)),
             ),
       child: Column(
@@ -328,39 +475,12 @@ class _Hero extends StatelessWidget {
               const SizedBox(width: 44),
             ],
           ),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 220,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                // The goal ring around Soma.
-                SizedBox(
-                  width: 210,
-                  height: 210,
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: d?.progress ?? 0),
-                    duration: const Duration(milliseconds: 1400),
-                    curve: Curves.easeOutCubic,
-                    builder: (_, v, __) => CustomPaint(painter: _RingPainter(v)),
-                  ),
-                ),
-                const _FloatingCoins(),
-                SizedBox(
-                  width: 170,
-                  height: 170,
-                  child: OverflowBox(
-                    maxWidth: 250,
-                    maxHeight: 250,
-                    child: SomaRobot(size: 250, mood: SomaMood.jump),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          const SizedBox(height: 10),
+          SvgPicture.asset('assets/illustrations/family_saving.svg', height: 176, excludeFromSemantics: true),
+          const SizedBox(height: 14),
           Text(
             '$first ${_t('savings.has_saved', 'has saved')}',
-            style: TextStyle(fontFamily: 'gilroy', color: Colors.white.withValues(alpha: 0.85), fontSize: 15),
+            style: TextStyle(fontFamily: 'gilroy', color: Colors.white.withValues(alpha: 0.75), fontSize: 14),
           ),
           const SizedBox(height: 4),
           loading
@@ -371,353 +491,37 @@ class _Hero extends StatelessWidget {
                   curve: Curves.easeOutCubic,
                   builder: (_, v, __) => Text(
                     _rwf(v),
-                    style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 40, fontWeight: FontWeight.w800, height: 1.1),
+                    style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 38, fontWeight: FontWeight.w800, height: 1.1, letterSpacing: -0.8),
                   ),
                 ),
-          const SizedBox(height: 10),
-          if (d != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(999)),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(d.on ? CupertinoIcons.sparkles : CupertinoIcons.pause_circle, color: Colors.white, size: 16),
-                  const SizedBox(width: 6),
-                  Text(
-                    d.nextGoal == null
-                        ? _t('savings.all_goals', 'Every goal reached!')
-                        : '${(d.progress * 100).round()}% ${_t('savings.of_way_to', 'of the way to')} ${_rwf(d.nextGoal!)}',
-                    style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Stats extends StatelessWidget {
-  const _Stats(this.d);
-  final SavingsData d;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget tile(String label, String value, IconData icon, Color color) => Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
-              child: Icon(icon, color: color, size: 18),
-            ),
-            const SizedBox(height: 10),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(value, style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 17, fontWeight: FontWeight.w800)),
-            ),
-            const SizedBox(height: 2),
-            Text(label, style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 12)),
-          ],
-        ),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-      child: Row(
-        children: [
-          tile(_t('savings.this_week', 'This week'), _rwf(d.thisWeek), CupertinoIcons.calendar_today, _orange),
-          const SizedBox(width: 10),
-          tile(_t('savings.this_month', 'This month'), _rwf(d.thisMonth), CupertinoIcons.chart_bar_alt_fill, _blue),
-          const SizedBox(width: 10),
-          tile(_t('savings.times', 'Times saved'), '${d.timesSaved}', CupertinoIcons.star_fill, _green),
-        ],
-      ),
-    );
-  }
-}
-
-/// The savings workflow, told with this card's real numbers.
-class _HowItWorks extends StatelessWidget {
-  const _HowItWorks(this.d, this.first);
-  final SavingsData d;
-  final String first;
-
-  @override
-  Widget build(BuildContext context) {
-    final rate = d.rate;
-    final example = math.max(1000.0, d.minPurchase);
-    final put = math.min(example * rate / 100, d.maxPerPurchase);
-    final rateText = '${rate.toStringAsFixed(rate % 1 == 0 ? 0 : 1)}%';
-    final steps = [
-      (CupertinoIcons.creditcard_fill, _blue, _t('savings.step1_t', 'Buys at school'),
-          '$first ${_t('savings.step1_d', 'pays with the card, e.g.')} ${_rwf(example)}'),
-      (CupertinoIcons.sparkles, _orange, '${_t('savings.step2_t', 'Soma puts aside')} $rateText',
-          '${_rwf(put)} ${_t('savings.step2_d', 'goes into savings automatically')}'),
-      (CupertinoIcons.arrow_up_right_circle_fill, _green, _t('savings.step3_t', 'Savings grow'),
-          _t('savings.step3_d', 'Every purchase adds a little. No effort needed.')),
-      (CupertinoIcons.gift_fill, const Color(0xFF7C3AED), _t('savings.step4_t', 'Reach the goal'),
-          _t('savings.step4_d', 'The school can give the savings back to the card when needed.')),
-    ];
-    return _Section(
-      title: _t('savings.how', 'How saving works'),
-      trailing: _Chip(
-        d.on ? _t('savings.on', 'Auto-save on') : _t('savings.paused', 'Auto-save paused'),
-        color: d.on ? _green : _soft,
-      ),
-      child: Column(
-        children: [
-          for (var i = 0; i < steps.length; i++)
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: 44,
-                    child: Column(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(color: steps[i].$2, borderRadius: BorderRadius.circular(14)),
-                          child: Icon(steps[i].$1, color: Colors.white, size: 20),
-                        ),
-                        if (i < steps.length - 1)
-                          Expanded(
-                            child: Container(
-                              width: 2,
-                              margin: const EdgeInsets.symmetric(vertical: 4),
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [steps[i].$2.withValues(alpha: 0.5), steps[i + 1].$2.withValues(alpha: 0.5)],
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(top: 2, bottom: i < steps.length - 1 ? 18 : 0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(steps[i].$3, style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 15, fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 3),
-                          Text(steps[i].$4, style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 13, height: 1.35)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          if (!d.on) ...[
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: const Color(0xFFFFF4E5), borderRadius: BorderRadius.circular(14)),
-              child: Row(
-                children: [
-                  const Icon(CupertinoIcons.info_circle_fill, color: Color(0xFFB06000), size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      d.offReason == 'not_for_this_card'
-                          ? _t('savings.off_card', "Auto-save isn't turned on for this card's school yet.")
-                          : _t('savings.off_paused', 'Auto-save is paused for now. What was saved stays safe.'),
-                      style: const TextStyle(fontFamily: 'gilroy', color: Color(0xFF7A4300), fontSize: 13),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// The last 8 weeks as friendly bars.
-class _WeeksChart extends StatelessWidget {
-  const _WeeksChart(this.d);
-  final SavingsData d;
-
-  @override
-  Widget build(BuildContext context) {
-    final weeks = d.weeks;
-    final maxV = weeks.fold<double>(0, (m, w) => math.max(m, (w['amount'] as num?)?.toDouble() ?? 0));
-    return _Section(
-      title: _t('savings.weeks', 'Last 8 weeks'),
-      child: SizedBox(
-        height: 150,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            for (var i = 0; i < weeks.length; i++)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          child: TweenAnimationBuilder<double>(
-                            tween: Tween(begin: 0, end: maxV == 0 ? 0 : ((weeks[i]['amount'] as num?)?.toDouble() ?? 0) / maxV),
-                            duration: Duration(milliseconds: 700 + i * 70),
-                            curve: Curves.easeOutBack,
-                            builder: (_, v, __) => FractionallySizedBox(
-                              heightFactor: math.max(0.04, v.clamp(0, 1).toDouble()),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(8),
-                                  gradient: LinearGradient(
-                                    begin: Alignment.bottomCenter,
-                                    end: Alignment.topCenter,
-                                    colors: i == weeks.length - 1
-                                        ? const [_orange, Color(0xFFFF7A45)]
-                                        : const [_blue, Color(0xFF6B82FF)],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        i == weeks.length - 1
-                            ? _t('savings.now', 'Now')
-                            : DateFormat('d/M').format(DateTime.tryParse('${weeks[i]['week_start']}') ?? DateTime.now()),
-                        style: TextStyle(
-                          fontFamily: 'gilroy',
-                          fontSize: 10.5,
-                          color: i == weeks.length - 1 ? _orange : _soft,
-                          fontWeight: i == weeks.length - 1 ? FontWeight.w700 : FontWeight.w400,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Activity extends StatelessWidget {
-  const _Activity(this.d, this.first);
-  final SavingsData d;
-  final String first;
-
-  @override
-  Widget build(BuildContext context) {
-    final events = d.events;
-    return _Section(
-      title: _t('savings.activity', 'Recent savings'),
-      child: events.isEmpty
-          ? Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 70,
-                    height: 70,
-                    child: OverflowBox(maxWidth: 120, maxHeight: 120, child: SomaRobot(size: 120, mood: SomaMood.thinking)),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '${_t('savings.empty_a', 'No savings yet. The next time')} $first ${_t('savings.empty_b', 'buys with the card, Soma will start the savings.')}',
-                      style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 13.5, height: 1.4),
-                    ),
-                  ),
-                ],
-              ),
-            )
-          : Column(
+          if (d != null) ...[
+            const SizedBox(height: 18),
+            _ProgressBar(value: d.progress, onDark: true),
+            const SizedBox(height: 8),
+            Row(
               children: [
-                for (final e in events)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: (e['kind'] == 'released' ? _blue : _green).withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Icon(
-                            e['kind'] == 'released' ? CupertinoIcons.arrow_turn_up_left : CupertinoIcons.plus_circle_fill,
-                            color: e['kind'] == 'released' ? _blue : _green,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                e['kind'] == 'released'
-                                    ? _t('savings.released', 'Given back to the card')
-                                    : '${_t('savings.from', 'From a')} ${_rwf((e['purchase'] as num?) ?? 0)} ${_t('savings.purchase', 'purchase')}',
-                                style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 14.5, fontWeight: FontWeight.w600),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                [
-                                  if ('${e['merchant'] ?? ''}'.isNotEmpty && e['kind'] != 'released') '${e['merchant']}',
-                                  _when(e['at']),
-                                ].join(' · '),
-                                style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 12.5),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          '${e['kind'] == 'released' ? '−' : '+'}${_rwf((e['amount'] as num?) ?? 0)}',
-                          style: TextStyle(
-                            fontFamily: 'gilroy',
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w800,
-                            color: e['kind'] == 'released' ? _blue : _green,
-                          ),
-                        ),
-                      ],
-                    ),
+                Text(
+                  d.nextGoal == null ? _t('savings.all_goals', 'Every goal reached!') : '${(d.progress * 100).round()}% ${_t('savings.of_way_to', 'of the way to')}',
+                  style: TextStyle(fontFamily: 'gilroy', color: Colors.white.withValues(alpha: 0.75), fontSize: 12.5),
+                ),
+                const Spacer(),
+                if (d.nextGoal != null)
+                  Text(
+                    _rwf(d.nextGoal!),
+                    style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
                   ),
               ],
             ),
+          ],
+        ],
+      ),
     );
   }
-
-  static String _when(dynamic iso) {
-    final t = DateTime.tryParse('${iso ?? ''}');
-    if (t == null) return '';
-    // The server stores UTC; Rwanda is UTC+2.
-    final local = t.add(const Duration(hours: 2));
-    return DateFormat('d MMM, HH:mm').format(local);
-  }
 }
+
+
+
+
 
 class _Problem extends StatelessWidget {
   const _Problem({required this.onRetry});
@@ -781,34 +585,22 @@ class _Section extends StatelessWidget {
   }
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip(this.text, {required this.color});
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(999)),
-      child: Text(text, style: TextStyle(fontFamily: 'gilroy', color: color, fontSize: 12, fontWeight: FontWeight.w700)),
-    );
-  }
-}
 
 class _ProgressBar extends StatelessWidget {
-  const _ProgressBar({required this.value});
+  const _ProgressBar({required this.value, this.onDark = false});
   final double value;
+  /// On the blue card or hero: a see-through track.
+  final bool onDark;
 
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(999),
       child: SizedBox(
-        height: 9,
+        height: onDark ? 7 : 9,
         child: Stack(
           children: [
-            Container(color: const Color(0xFFEEF1FF)),
+            Container(color: onDark ? Colors.white.withValues(alpha: 0.16) : const Color(0xFFEEF1FF)),
             TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: value),
               duration: const Duration(milliseconds: 1100),
@@ -841,103 +633,6 @@ class _CircleButton extends StatelessWidget {
         height: 44,
         decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), shape: BoxShape.circle),
         child: Icon(icon, color: Colors.white, size: 22),
-      ),
-    );
-  }
-}
-
-/// The ring around Soma: how far to the next goal.
-class _RingPainter extends CustomPainter {
-  _RingPainter(this.value);
-  final double value;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    final r = size.width / 2 - 8;
-    canvas.drawCircle(c, r, Paint()
-      ..color = Colors.white.withValues(alpha: 0.14)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 12);
-    if (value <= 0) return;
-    final rect = Rect.fromCircle(center: c, radius: r);
-    canvas.drawArc(
-      rect,
-      -math.pi / 2,
-      2 * math.pi * value,
-      false,
-      Paint()
-        ..shader = const SweepGradient(colors: [Color(0xFFFFB199), _orange, Color(0xFFFFB199)]).createShader(rect)
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = 12,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) => old.value != value;
-}
-
-/// Little coins drifting up around Soma.
-class _FloatingCoins extends StatefulWidget {
-  const _FloatingCoins();
-
-  @override
-  State<_FloatingCoins> createState() => _FloatingCoinsState();
-}
-
-class _FloatingCoinsState extends State<_FloatingCoins> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 4))..repeat();
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    const coins = [(-88.0, 0.0, 22.0), (84.0, 0.33, 18.0), (-60.0, 0.6, 16.0), (64.0, 0.8, 20.0)];
-    return SizedBox(
-      width: 230,
-      height: 220,
-      child: AnimatedBuilder(
-        animation: _c,
-        builder: (_, __) => Stack(
-          children: [
-            for (final (dx, phase, size) in coins)
-              Builder(builder: (_) {
-                final t = (_c.value + phase) % 1.0;
-                return Positioned(
-                  left: 115 + dx - size / 2,
-                  top: 170 - t * 150,
-                  child: Opacity(
-                    opacity: math.sin(t * math.pi).clamp(0, 1).toDouble(),
-                    child: Container(
-                      width: size,
-                      height: size,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: const LinearGradient(colors: [Color(0xFFFFD86B), Color(0xFFFFB020)]),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.7), width: 1.5),
-                      ),
-                      // A coin's inner rim, drawn (no glyph needed).
-                      child: Center(
-                        child: Container(
-                          width: size * 0.5,
-                          height: size * 0.5,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: const Color(0xFFB37400).withValues(alpha: 0.6), width: 1.5),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }),
-          ],
-        ),
       ),
     );
   }
@@ -1044,6 +739,578 @@ class _SavingsTabState extends State<SavingsTab> {
             embedded: true,
           ),
         ),
+      ],
+    );
+  }
+}
+
+// ── Not saving yet: the invitation ───────────────────────────────────────────
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.title});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 8, 20, 0),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () => Navigator.pop(context),
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+              child: const Icon(CupertinoIcons.back, color: _ink, size: 22),
+            ),
+          ),
+          const Spacer(),
+          Text(title, style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 18, fontWeight: FontWeight.w700)),
+          const Spacer(),
+          const SizedBox(width: 44),
+        ],
+      ),
+    );
+  }
+}
+
+/// Makes the case for saving with the child's own numbers, lets the parent
+/// pick a rate, and switches saving on. Honest: real spending, real counts,
+/// and "pause any time". Calm by design: one accent, plain numbers, no props.
+class _Invite extends StatefulWidget {
+  const _Invite({super.key, required this.data, required this.first, required this.studentId, required this.onActivated, this.onDark = false});
+  final SavingsData data;
+  final String first;
+  final String studentId;
+  final void Function(SavingsData) onActivated;
+
+  /// Drawn straight on the blue Messages background (white text, white button).
+  final bool onDark;
+
+  @override
+  State<_Invite> createState() => _InviteState();
+}
+
+const _line = Color(0xFFE9EBF2); // hairlines inside cards
+const _well = Color(0xFFF3F4F8); // tracks and icon wells
+const _tabular = [FontFeature.tabularFigures()];
+
+class _InviteState extends State<_Invite> {
+  late double _rate = widget.data.rateOptions.contains(widget.data.rate) ? widget.data.rate : 5;
+  bool _busy = false;
+
+  Future<void> _start() async {
+    setState(() => _busy = true);
+    try {
+      widget.onActivated(await activateSavings(widget.studentId, _rate));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+      }
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.data;
+    final first = widget.first;
+    final p = d.projection(_rate);
+    final hasHistory = d.purchases30d > 0 && p['month']! > 0;
+    // Without purchases yet: a plain example, never invented numbers about the child.
+    final example = math.max(1000.0, d.minPurchase);
+    final exampleSave = math.min(example * _rate / 100, d.maxPerPurchase);
+    final fg = widget.onDark ? Colors.white : _ink;
+    final fgSoft = widget.onDark ? Colors.white.withValues(alpha: 0.72) : _soft;
+
+    if (d.blocked) {
+      return _Section(
+        title: _t('savings.unavailable_title', 'Saving is not available yet'),
+        child: Text(
+          '${_t('savings.blocked_a', "Saving isn't open for")} $first${_t('savings.blocked_b', "'s school yet. We'll let you know when it is.")}',
+          style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 14, height: 1.45),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // ── Headline, straight on the background
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                d.paused ? _t('savings.eyebrow_paused', 'AUTO-SAVE · PAUSED') : _t('savings.eyebrow', 'AUTO-SAVE'),
+                style: TextStyle(fontFamily: 'gilroy', color: fgSoft, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1.6),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                d.paused
+                    ? '$first${_t('savings.paused_title', "'s savings are on pause")}'
+                    : '${_t('savings.invite_title_a', 'Help')} $first ${_t('savings.invite_title_b', 'grow a saving habit')}',
+                style: TextStyle(fontFamily: 'gilroy', color: fg, fontSize: 30, fontWeight: FontWeight.w800, height: 1.1, letterSpacing: -0.6),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                d.paused && d.saved > 0
+                    ? '${_rwf(d.saved)} ${_t('savings.paused_sub', 'is already saved and safe. Switch it back on and keep it growing.')}'
+                    : _t('savings.invite_sub', 'A small share of every purchase is set aside automatically, so savings grow without anyone noticing.'),
+                style: TextStyle(fontFamily: 'gilroy', color: fgSoft, fontSize: 15, height: 1.45),
+              ),
+            ],
+          ),
+        ),
+
+        // ── The projection and the rate, in one card
+        _Card(
+          margin: const EdgeInsets.fromLTRB(20, 22, 20, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                hasHistory ? '${_t('savings.could_save_year', 'Could save in a year')} · ${_pct(_rate)}' : '${_t('savings.per_purchase', 'Saved per purchase')} · ${_pct(_rate)}',
+                style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 13.5),
+              ),
+              const SizedBox(height: 6),
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: hasHistory ? p['year']! : exampleSave),
+                duration: const Duration(milliseconds: 650),
+                curve: Curves.easeOutCubic,
+                builder: (_, v, __) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text.rich(
+                    TextSpan(children: [
+                      if (hasHistory) const TextSpan(text: '≈ ', style: TextStyle(color: _soft, fontWeight: FontWeight.w700)),
+                      TextSpan(text: NumberFormat('#,###').format(v.round())),
+                      const TextSpan(text: '  RWF', style: TextStyle(color: _soft, fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: 0)),
+                    ]),
+                    style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 40, fontWeight: FontWeight.w800, letterSpacing: -1.2, fontFeatures: _tabular),
+                  ),
+                ),
+              ),
+              if (!hasHistory) ...[
+                const SizedBox(height: 2),
+                Text(
+                  '${_t('savings.from_a', 'from a')} ${_rwf(example)} ${_t('savings.purchase', 'purchase')}',
+                  style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 13.5),
+                ),
+              ],
+              if (hasHistory) ...[
+                const SizedBox(height: 18),
+                _MonthBars(key: ValueKey(_rate)),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Text(_t('savings.month_1', 'Month 1'), style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 11)),
+                    const Spacer(),
+                    Text(_t('savings.month_12', 'Month 12'), style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 11)),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                const Divider(height: 1, thickness: 1, color: _line),
+                IntrinsicHeight(
+                  child: Row(
+                    children: [
+                      Expanded(child: _Stat(label: _t('savings.by_term', 'This term'), value: p['term']!)),
+                      const VerticalDivider(width: 1, thickness: 1, color: _line),
+                      Expanded(child: _Stat(label: _t('savings.per_month', 'Per month'), value: p['month']!, padLeft: true)),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, thickness: 1, color: _line),
+              ],
+              const SizedBox(height: 18),
+              Text(_t('savings.choose', 'Choose how much to save'), style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 14.5, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              _RatePicker(options: d.rateOptions, value: _rate, onChanged: (r) => setState(() => _rate = r)),
+              if (hasHistory) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _t('savings.estimate', "An estimate from last month's purchases. The real amount follows what is bought."),
+                  style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 11.5, height: 1.4),
+                ),
+              ],
+            ],
+          ),
+        ),
+
+        // ── The child's own numbers, as a plain table
+        if (hasHistory)
+          _Card(
+            margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${_t('savings.last_30', 'Last 30 days')} · $first', style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 14.5, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                _Row(label: _t('savings.purchases', 'Purchases'), value: '${d.purchases30d}'),
+                _Row(label: _t('savings.spent', 'Spent'), value: _rwf(d.spent30d)),
+                _Row(label: '${_t('savings.would_save', 'Would have saved at')} ${_pct(_rate)}', value: _rwf(p['month']!), accent: true, last: true),
+              ],
+            ),
+          ),
+
+        // ── Why it is worth it
+        _Card(
+          margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_t('savings.why', 'Why parents switch it on'), style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 14.5, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              _Reason(icon: CupertinoIcons.leaf_arrow_circlepath, title: _t('savings.why1_t', 'A habit for life'),
+                  text: '$first ${_t('savings.why1_d', 'learns that money can grow, a lesson that lasts far beyond school.')}'),
+              _Reason(icon: CupertinoIcons.arrow_down_right_circle, title: _t('savings.why2_t', 'You hardly feel it'),
+                  text: _t('savings.why2_d', 'Only a small part of each purchase, and never more than the limit per purchase.')),
+              _Reason(icon: CupertinoIcons.lock_shield, title: _t('savings.why3_t', 'You stay in control'),
+                  text: _t('savings.why3_d', 'Change the amount or pause any time. What is saved stays safe.'), last: true),
+            ],
+          ),
+        ),
+
+        // ── The decision
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
+          child: SizedBox(
+            height: 56,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: widget.onDark ? Colors.white : _ink,
+                foregroundColor: widget.onDark ? _blue : Colors.white,
+                disabledBackgroundColor: widget.onDark ? Colors.white.withValues(alpha: 0.7) : _ink.withValues(alpha: 0.7),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                elevation: 0,
+              ),
+              onPressed: _busy ? null : _start,
+              child: _busy
+                  ? CupertinoActivityIndicator(color: widget.onDark ? _blue : Colors.white)
+                  : Text(
+                      d.paused
+                          ? '${_t('savings.resume', 'Resume saving')} · ${_pct(_rate)}'
+                          : '${_t('savings.start_for', 'Start saving for')} $first · ${_pct(_rate)}',
+                      style: const TextStyle(fontFamily: 'gilroy', fontSize: 16.5, fontWeight: FontWeight.w700, letterSpacing: -0.1),
+                    ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+          child: Text(
+            d.childrenSaving >= 3
+                ? '${_t('savings.no_fees', 'No fees. Pause or change it any time.')}\n${d.childrenSaving} ${_t('savings.children_already', 'children are already saving with Soma')}'
+                : _t('savings.no_fees', 'No fees. Pause or change it any time.'),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontFamily: 'gilroy', color: fgSoft, fontSize: 12.5, height: 1.5),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A white card: flat, a hairline edge, generous padding.
+class _Card extends StatelessWidget {
+  const _Card({required this.child, required this.margin, this.padding = const EdgeInsets.all(20)});
+  final Widget child;
+  final EdgeInsets margin;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: margin,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: _line),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Twelve thin bars on a track: the savings adding up month by month.
+class _MonthBars extends StatelessWidget {
+  const _MonthBars({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 64,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (var m = 1; m <= 12; m++) ...[
+            Expanded(
+              child: Stack(
+                alignment: Alignment.bottomCenter,
+                children: [
+                  Container(decoration: BoxDecoration(color: _well, borderRadius: BorderRadius.circular(4))),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: m / 12),
+                    duration: Duration(milliseconds: 380 + m * 40),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, v, __) => FractionallySizedBox(
+                      heightFactor: v.clamp(0.06, 1.0).toDouble(),
+                      child: Container(
+                        decoration: BoxDecoration(color: m == 12 ? _ink : _blue, borderRadius: BorderRadius.circular(4)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (m < 12) const SizedBox(width: 5),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.label, required this.value, this.padLeft = false});
+  final String label;
+  final double value;
+  final bool padLeft;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(padLeft ? 16 : 0, 14, 0, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 12.5)),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text('≈ ${_rwf(value)}', style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 17, fontWeight: FontWeight.w800, fontFeatures: _tabular)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A segmented control: the picked rate sits on a raised white segment.
+class _RatePicker extends StatelessWidget {
+  const _RatePicker({required this.options, required this.value, required this.onChanged});
+  final List<double> options;
+  final double value;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: _well, borderRadius: BorderRadius.circular(14)),
+      child: Row(
+        children: [
+          for (final r in options)
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onChanged(r),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  height: 54,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: r == value ? Colors.white : Colors.transparent,
+                    borderRadius: BorderRadius.circular(11),
+                    boxShadow: r == value
+                        ? [BoxShadow(color: _ink.withValues(alpha: 0.08), blurRadius: 6, offset: const Offset(0, 1))]
+                        : const [],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_pct(r), style: TextStyle(fontFamily: 'gilroy', fontSize: 17, fontWeight: FontWeight.w800, color: r == value ? _ink : _soft, fontFeatures: _tabular)),
+                      const SizedBox(height: 1),
+                      Text(
+                        r <= 2 ? _t('savings.gentle', 'Gentle') : r <= 5 ? _t('savings.steady', 'Steady') : _t('savings.ambitious', 'Ambitious'),
+                        style: TextStyle(fontFamily: 'gilroy', fontSize: 11, color: r == value ? _soft : _soft.withValues(alpha: 0.75)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One line of the "last 30 days" table: label left, value right.
+class _Row extends StatelessWidget {
+  const _Row({required this.label, required this.value, this.accent = false, this.last = false});
+  final String label;
+  final String value;
+  final bool accent;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(border: last ? null : const Border(bottom: BorderSide(color: _line))),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 14))),
+          Text(value, style: TextStyle(fontFamily: 'gilroy', color: accent ? _blue : _ink, fontSize: 14.5, fontWeight: FontWeight.w700, fontFeatures: _tabular)),
+        ],
+      ),
+    );
+  }
+}
+
+class _Reason extends StatelessWidget {
+  const _Reason({required this.icon, required this.title, required this.text, this.last = false});
+  final IconData icon;
+  final String title;
+  final String text;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(border: last ? null : const Border(bottom: BorderSide(color: _line))),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(color: _well, borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, color: _ink, size: 18),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 14.5, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 3),
+                Text(text, style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 13, height: 1.4)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Saving: the parent's choice ──────────────────────────────────────────────
+
+
+
+/// A short celebration after switching saving on.
+class _Celebration {
+  static void show(BuildContext context, String first, double rate) {
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'celebration',
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      transitionDuration: const Duration(milliseconds: 350),
+      pageBuilder: (ctx, _, __) => Center(
+        child: Material(
+          color: Colors.transparent,
+          child: Container(
+            width: 320,
+            padding: const EdgeInsets.fromLTRB(24, 10, 24, 22),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(32)),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(height: 150, child: OverflowBox(maxWidth: 230, maxHeight: 230, child: SomaRobot(size: 230, mood: SomaMood.jump))),
+                Text(
+                  '$first ${_t('savings.is_saving', 'is saving now!')}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 22, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${_t('savings.celebrate_a', 'From the next purchase,')} ${_pct(rate)} ${_t('savings.celebrate_b', 'goes into savings. You can follow it here.')}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontFamily: 'gilroy', color: _soft, fontSize: 14, height: 1.4),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: _blue, shape: const StadiumBorder()),
+                    onPressed: () => Navigator.pop(ctx),
+                    child: Text(_t('savings.great', 'Great'), style: const TextStyle(fontFamily: 'gilroy', fontSize: 16, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      transitionBuilder: (_, a, __, child) => ScaleTransition(
+        scale: CurvedAnimation(parent: a, curve: Curves.easeOutBack),
+        child: FadeTransition(opacity: a, child: child),
+      ),
+    );
+  }
+}
+
+
+/// The Students page card when the child isn't saving yet.
+class _PreviewInvite extends StatelessWidget {
+  const _PreviewInvite({required this.d, required this.first});
+  final SavingsData d;
+  final String first;
+
+  @override
+  Widget build(BuildContext context) {
+    final term = d.projection(5)['term'] ?? 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          d.paused
+              ? '$first${_t('savings.paused_title', "'s savings are on pause")}'
+              : '${_t('savings.start_for', 'Start saving for')} $first',
+          style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800, height: 1.2),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          d.paused && d.saved > 0
+              ? '${_rwf(d.saved)} ${_t('savings.saved_safe', 'saved and safe')}'
+              : term > 0
+              ? '${_t('savings.could_save', 'Could put aside')} ≈ ${_rwf(term)} ${_t('savings.this_term', 'this term')}'
+              : _t('savings.teaser', 'A few francs from each purchase, saved automatically.'),
+          style: TextStyle(fontFamily: 'gilroy', color: Colors.white.withValues(alpha: 0.75), fontSize: 13, height: 1.35),
+        ),
+        const SizedBox(height: 12),
+        d.blocked
+            ? _GlassChip(_t('savings.not_available', 'Not available yet'), icon: CupertinoIcons.clock)
+            : Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(color: _orange, borderRadius: BorderRadius.circular(999)),
+                child: Text(
+                  d.paused ? _t('savings.resume', 'Resume') : _t('savings.tap_to_start', 'Tap to start'),
+                  style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+              ),
       ],
     );
   }

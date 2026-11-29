@@ -1,3 +1,4 @@
+import 'package:kaascan/components/soma_robot.dart';
 import 'package:flutter/material.dart';
 import 'package:kaascan/Api/client.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -9,7 +10,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 import '../services/language_service.dart';
 
 // Custom colors (define here since customColor.dart is missing)
-const Color myColor = Color.fromARGB(255, 0, 34, 255);
+Color get myColor => somaAppColor;
 const Color darkBlack = Color(0xFF1A1A1A);
 const Color textGrey = Color(0xFF6B7280);
 const Color softGrey = Color(0xFFF5F5F5);
@@ -205,7 +206,7 @@ class _SendMoneySheetState extends State<SendMoneySheet> {
                         'deposit.title',
                         fallback: 'Deposit using Mobile Money',
                       ),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                         fontFamily: "gilroy-light",
@@ -316,7 +317,7 @@ class _SendMoneySheetState extends State<SendMoneySheet> {
                               Expanded(
                                 child: Text(
                                   _formatCurrency(_amount),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 28,
                                     fontWeight: FontWeight.w700,
                                     fontFamily: "gilroy",

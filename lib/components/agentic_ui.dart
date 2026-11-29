@@ -1,3 +1,4 @@
+import 'package:kaascan/components/soma_ideas.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kaascan/components/soma_robot.dart';
@@ -31,7 +32,8 @@ typedef AgenticConfirmTopup = Future<AgenticTopupResult> Function(
 );
 
 class _Palette {
-  static const blue = Color.fromARGB(255, 0, 25, 205); // "kadi" in the logo
+  // The parent's colour from Personalise Soma.
+  static Color get blue => somaAppColor;
   static const ink = Color(0xFF1A1F36);
   static const muted = Color(0xFF6B7280);
   static const tint = Color(0xFFF3F5FF);
@@ -490,7 +492,7 @@ class _WalletCard extends StatelessWidget {
               color: _Palette.tint,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.account_balance_wallet_outlined,
               color: _Palette.blue,
               size: 22,
@@ -619,7 +621,7 @@ class _ChildRow extends StatelessWidget {
                 children: [
                   Text(
                     formatMoney(item['balance']),
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _Palette.blue,
                       fontFamily: _display,
                       fontWeight: FontWeight.w800,
@@ -959,7 +961,7 @@ class _StudentCodeCardState extends State<_StudentCodeCard> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: _Palette.blue, width: 1.5),
+                borderSide: BorderSide(color: _Palette.blue, width: 1.5),
               ),
             ),
           ),
@@ -1444,7 +1446,7 @@ class _ReportTopicsCard extends StatelessWidget {
                           const SizedBox(width: 7),
                           Text(
                             _str(topic, 'label'),
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: _Palette.blue,
                               fontFamily: _display,
                               fontWeight: FontWeight.w700,
@@ -1473,62 +1475,16 @@ class _SuggestionChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final chips = suggestions.whereType<Map>().toList();
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final chip in chips)
-          _Chip(
-            label: _str(chip, 'label'),
-            primary: _str(chip, 'style') == 'primary',
-            onTap: () {
-              HapticFeedback.selectionClick();
-              final studentId = _str(chip, 'student_id');
-              onSend(
-                _str(chip, 'message'),
-                studentId.isEmpty ? null : studentId,
-              );
-            },
-          ),
-      ],
+    // Kept behind a small "Ideas" pill so the chat stays calm.
+    final chips = suggestions.whereType<Map>().where((c) => _str(c, 'label').isNotEmpty).toList();
+    return SomaIdeas(
+      ideas: [for (final c in chips) _str(c, 'label')],
+      highlight: {for (var i = 0; i < chips.length; i++) if (_str(chips[i], 'style') == 'primary') i},
+      onPick: (i) {
+        final studentId = _str(chips[i], 'student_id');
+        onSend(_str(chips[i], 'message'), studentId.isEmpty ? null : studentId);
+      },
     );
   }
 }
 
-class _Chip extends StatelessWidget {
-  final String label;
-  final bool primary;
-  final VoidCallback onTap;
-  const _Chip({required this.label, required this.primary, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: primary ? Colors.white : Colors.white.withValues(alpha: 0.16),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(100),
-        side: BorderSide(
-          color: Colors.white.withValues(alpha: primary ? 1 : 0.55),
-          width: 1.2,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: primary ? _Palette.blue : Colors.white,
-              fontFamily: _display,
-              fontWeight: FontWeight.w700,
-              fontSize: 13.5,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}

@@ -1,3 +1,4 @@
+import 'package:kaascan/components/wa_bubble.dart';
 import 'package:kaascan/components/soma_robot.dart';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -548,15 +549,14 @@ class _ChatBubbleState extends State<ChatBubble> with TickerProviderStateMixin {
               ),
             // Agentic UI sits under the bubble at full width, once the
             // sentence has finished typing.
+            // Suggestions are not drawn here: the latest answer's ideas sit
+            // in one "Ideas" pill above the chat box.
             if (_typewriterComplete &&
-                AgenticBlocks.hasContent(widget.responseData))
+                widget.responseData?['ui'] is List &&
+                (widget.responseData!['ui'] as List).isNotEmpty)
               AgenticBlocks(
-                blocks: widget.responseData!['ui'] is List
-                    ? widget.responseData!['ui'] as List
-                    : const [],
-                suggestions: widget.responseData!['suggestions'] is List
-                    ? widget.responseData!['suggestions'] as List
-                    : const [],
+                blocks: widget.responseData!['ui'] as List,
+                suggestions: const [],
                 onSend: (message, studentId) =>
                     widget.onUiSend?.call(message, studentId),
                 onConfirmTopup: widget.onConfirmTopup,
@@ -577,20 +577,16 @@ class _ChatBubbleState extends State<ChatBubble> with TickerProviderStateMixin {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SomaAvatar(),
-          const SizedBox(width: 8),
+          // Room for the bubble's tail.
+          const SizedBox(width: 12),
           Flexible(
-            child: Container(
+            // WhatsApp style: Soma's colour, tail on the left by the avatar.
+            child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: bubble.color,
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(4),
-                  topRight: Radius.circular(20),
-                  bottomLeft: Radius.circular(20),
-                  bottomRight: Radius.circular(20),
-                ),
-              ),
+              child: WaBubble(
+              color: bubble.color,
+              outgoing: false,
+              padding: const EdgeInsets.fromLTRB(14, 9, 12, 6),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -716,8 +712,8 @@ class _ChatBubbleState extends State<ChatBubble> with TickerProviderStateMixin {
                             Text(
                               _formatTime(widget.timestamp),
                               style: TextStyle(
-                                color: Colors.grey[400],
-                                fontSize: 10,
+                                color: Colors.white.withValues(alpha: 0.75),
+                                fontSize: 11,
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -737,7 +733,7 @@ class _ChatBubbleState extends State<ChatBubble> with TickerProviderStateMixin {
                               child: Icon(
                                 Icons.copy_rounded,
                                 size: 14,
-                                color: Colors.grey[400],
+                                color: Colors.white.withValues(alpha: 0.75),
                               ),
                             ),
                           ],
@@ -746,6 +742,7 @@ class _ChatBubbleState extends State<ChatBubble> with TickerProviderStateMixin {
                     ),
                 ],
               ),
+            ),
             ),
           ),
         ],

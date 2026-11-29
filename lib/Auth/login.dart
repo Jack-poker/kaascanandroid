@@ -319,7 +319,7 @@ TAGS:${androidInfo.tags}
       children: [
         Hero(
           tag: 'logo',
-          child: Image.asset("assets/soma_logo.png", height: 56),
+          child: Image.asset("assets/brand/somakadi-on-orange.png", height: 40),
         ),
       ],
     );

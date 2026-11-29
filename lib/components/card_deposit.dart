@@ -1,3 +1,4 @@
+import 'package:kaascan/components/soma_wave_loader.dart';
 import 'package:kaascan/components/payment_logos.dart';
 import 'dart:async';
 
@@ -524,7 +525,7 @@ class _CardDepositSheetState extends State<CardDepositSheet> {
           const Spacer(),
 
           if (isPending)
-            LoadingAnimationWidget.staggeredDotsWave(color: _blue, size: 60)
+            SomaWaveLoader(color: _blue, size: 60)
           else if (isSuccess)
             const Icon(Icons.check_circle_rounded, color: _successGreen, size: 72)
           else

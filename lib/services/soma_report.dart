@@ -1,15 +1,19 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'package:qaad_sdk/qaad_sdk.dart';
 
 /// One subject on a scanned report card, reduced to what the chat needs.
 class SomaSubject {
+  
   const SomaSubject({
     required this.name,
     required this.annualTotal,
     required this.annualMax,
     required this.termPercents,
   });
+
 
   final String name;
   final int annualTotal;
@@ -56,6 +60,34 @@ class SomaReport {
     required this.overallPercent,
     required this.decision,
   });
+
+  /// A report built from parts, for previews and tests (real reports come from [decode]).
+  @visibleForTesting
+  factory SomaReport.forPreview({
+    required String studentName,
+    required String schoolName,
+    String district = '',
+    required List<SomaSubject> subjects,
+    List<int> conductMarks = const [36],
+    int conductMax = 40,
+    required double overallPercent,
+    String decision = 'PROMOTED',
+  }) =>
+      SomaReport._(
+        payload: Uint8List(0),
+        rawMarks: const [],
+        studentName: studentName,
+        studentId: '',
+        schoolName: schoolName,
+        district: district,
+        schoolPhone: '',
+        headTeacher: '',
+        subjects: subjects,
+        conductMarks: conductMarks,
+        conductMax: conductMax,
+        overallPercent: overallPercent,
+        decision: decision,
+      );
 
   final Uint8List payload;
 
@@ -266,11 +298,12 @@ class SomaReport {
   }
 
   /// Status lines shown on the thinking robot while a report is being read.
-  static const List<String> thinkingPhrases = [
-    'Ndigusoma indanga manota',
-    'Kureba amakuru',
-    'Kureba ibihembye byose',
-  ];
+  /// While Soma reads a scanned report, in [lang].
+  static List<String> thinkingPhrasesFor(String lang) => switch (lang) {
+        'rw' => const ['Ndasoma raporo…', 'Ndasesengura amanota…', 'Ndagereranya ibihembwe…', 'Ndanoza igisubizo…'],
+        'fr' => const ['Lecture du bulletin…', 'Analyse des notes…', 'Comparaison des trimestres…', 'Je peaufine la réponse…'],
+        _ => const ['Reading the report…', 'Analysing the marks…', 'Comparing the terms…', 'Polishing the answer…'],
+      };
 
   /// Topic chips shown under the intro so the parent can steer the chat.
   List<Map<String, String>> topics(String language) {

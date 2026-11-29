@@ -78,7 +78,7 @@ class AdsController extends GetxController {
       //   type: AdType.image,
       //   url: "https://images.unsplash.com/photo-1509062522246-3755977927d7?q=80&w=1000&auto=format&fit=crop",
       //   title: "Secure Payments",
-      //   subtitle: "KaaScan protects every transaction.",
+      //   subtitle: "Somakadi protects every transaction.",
       //   isReady: true,
       // ),
     ];

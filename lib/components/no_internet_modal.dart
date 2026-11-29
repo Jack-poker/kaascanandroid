@@ -1,10 +1,11 @@
+import 'package:kaascan/components/soma_robot.dart';
 import 'package:flutter/material.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
 
 class NoInternetModal extends StatelessWidget {
   const NoInternetModal({super.key});
 
-  static const Color myColor = Color.fromARGB(255, 0, 34, 255);
+  static Color get myColor => somaAppColor;
   static const Color myRed = Color(0xFFFF3B30);
   static const Color textGrey = Color(0xFF8E8E93);
   static const Color darkBlack = Color(0xFF1C1C1E);
@@ -48,7 +49,7 @@ class NoInternetModal extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 24),
-              const Text(
+              Text(
                 "No Internet Connection",
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -108,7 +109,7 @@ class NoInternetModal extends StatelessWidget {
                     child: LoadingAnimationWidget.discreteCircle(color: myColor, size: 20.0)
                   ),
                   const SizedBox(width: 12),
-                  const Text(
+                  Text(
                     "Reconnecting...",
                     style: TextStyle(
                       fontSize: 14,

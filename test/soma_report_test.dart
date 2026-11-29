@@ -53,7 +53,8 @@ void main() {
     expect(report.introMessage('rw'), contains('Ineza Deborah'));
     expect(report.introMessage('rw'), contains('?'));
     expect(report.introMessage('rw'), isNot(contains('84.8')));
-    expect(SomaReport.thinkingPhrases, contains('Ndigusoma indanga manota'));
+    expect(SomaReport.thinkingPhrasesFor('rw'), contains('Ndasoma raporo…'));
+    expect(SomaReport.thinkingPhrasesFor('en').first, 'Reading the report…');
     expect(report.contextPrompt('rw'), contains('context from a scan'));
     expect(report.contextPrompt('rw'), contains('French'));
     expect(report.topics('rw').map((t) => t['key']),

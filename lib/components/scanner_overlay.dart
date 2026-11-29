@@ -15,7 +15,7 @@ class _ScannerOverlayState extends State<ScannerOverlay> {
   final Random _random = Random();
 
   final List<String> _users = [
-    "KAASCAN_SECURE", "GATEWAY", "MERCHANT_LINK", "ID_VERIFIER", "SYSTEM", "SYNC_NODE"
+    "SOMAKADI_SECURE", "GATEWAY", "MERCHANT_LINK", "ID_VERIFIER", "SYSTEM", "SYNC_NODE"
   ];
   
   final List<String> _actions = [

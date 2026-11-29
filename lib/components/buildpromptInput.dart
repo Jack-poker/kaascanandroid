@@ -1,3 +1,4 @@
+import 'package:kaascan/components/soma_robot.dart';
 import 'package:flutter/material.dart';
 import 'package:kaascan/provider/values_provider.dart';
 import 'package:provider/provider.dart';
@@ -71,14 +72,11 @@ Widget _buildTextInput(ValuesProvider valuesProvider,String enteredText) {
                                   color: Colors.deepPurpleAccent,
                                 ),
                               )
-                            : Icon(
-                                Icons.send_rounded,
+                            : SomaSendIcon(
                                 color: enteredText.isNotEmpty
-                                    ? Colors.deepPurpleAccent
-                                    : Colors.deepPurpleAccent.withValues(
-                                        alpha: 0.4,
-                                      ),
-                                size: 30,
+                                    ? somaAppColor
+                                    : somaAppColor.withValues(alpha: 0.4),
+                                size: 26,
                               ),
                       ),
                     );

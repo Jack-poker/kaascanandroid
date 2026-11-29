@@ -58,12 +58,46 @@ enum SomaBackgroundColor {
   orange('Orange', somaBrandOrange),
   green('Green', Color(0xFF0B6B3A)),
   purple('Purple', Color(0xFF4C1D95)),
-  black('Black', Color(0xFF111114));
+  black('Black', Color(0xFF111114)),
+  /// Any colour the parent mixes with the sliders in Personalise Soma.
+  custom('Mine', Color(0xFF0022FF));
 
-  const SomaBackgroundColor(this.label, this.color);
+  const SomaBackgroundColor(this.label, this.base);
 
   final String label;
-  final Color color;
+  final Color base;
+
+  Color get color =>
+      this == custom ? SomaRobotTheme.customColor.value : base;
+}
+
+/// A [ValueNotifier] that can also tell listeners "the same value changed"
+/// (the custom colour was adjusted while "Mine" stays selected).
+class _PokeNotifier<T> extends ValueNotifier<T> {
+  _PokeNotifier(super.value);
+  void poke() => notifyListeners();
+}
+
+/// Turns a hue (0–360) and depth (0 light – 1 deep) into a background that
+/// stays dark enough for white text and doodles.
+Color somaMixColor(double hue, double depth) => HSLColor.fromAHSL(
+        1, hue % 360, 0.62 + 0.3 * (1 - depth), 0.44 - 0.3 * depth)
+    .toColor();
+
+/// The chat box and the bottom menu share this colour. "Classic" keeps the
+/// white chat box and a soft tint of the background on the menu.
+enum SomaBarColor {
+  classic('Classic', null),
+  white('White', Color(0xFFFFFFFF)),
+  sky('Sky', Color(0xFFDCE6FF)),
+  peach('Peach', Color(0xFFFFE4D1)),
+  mint('Mint', Color(0xFFD5F3E3)),
+  night('Night', Color(0xFF1E1F27));
+
+  const SomaBarColor(this.label, this.color);
+
+  final String label;
+  final Color? color;
 }
 
 /// WhatsApp-style doodle sets drawn faintly behind the chat.
@@ -118,6 +152,57 @@ enum SomaDoodle {
   final List<IconData> icons;
 }
 
+/// The app colour: the background the parent picked in "Personalise Soma".
+/// Screens, the bottom bar and the Personal mode all follow it.
+Color get somaAppColor => SomaRobotTheme.background.value.color;
+
+/// A deeper shade of [somaAppColor] for gradients and pressed states.
+Color get somaAppColorDeep {
+  final h = HSLColor.fromColor(somaAppColor);
+  return h.withLightness((h.lightness - 0.12).clamp(0.0, 1.0)).toColor();
+}
+
+/// A lighter shade of [somaAppColor] for gradients.
+Color get somaAppColorLight {
+  final h = HSLColor.fromColor(somaAppColor);
+  return h.withLightness((h.lightness + 0.1).clamp(0.0, 1.0)).toColor();
+}
+
+/// The bottom menu's colour for [background] and [bar].
+Color somaNavSurfaceFor(SomaBackgroundColor background, SomaBarColor bar) =>
+    bar.color ?? Color.lerp(background.color, Colors.white, 0.75)!;
+
+/// The chat box's colour for [bar].
+Color somaInputSurfaceFor(SomaBarColor bar) => bar.color ?? Colors.white;
+
+/// Text colour that reads on [surface].
+Color somaInkOn(Color surface) => surface.computeLuminance() < 0.3
+    ? Colors.white
+    : const Color(0xFF11142D);
+
+Color get somaNavSurface => somaNavSurfaceFor(
+    SomaRobotTheme.background.value, SomaRobotTheme.bar.value);
+Color get somaInputSurface => somaInputSurfaceFor(SomaRobotTheme.bar.value);
+
+/// The send arrow from assets/send.png, painted in [color].
+class SomaSendIcon extends StatelessWidget {
+  const SomaSendIcon({super.key, this.color = Colors.white, this.size = 22});
+
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+        'assets/send_icon.png',
+        width: size,
+        height: size,
+        color: color,
+        colorBlendMode: BlendMode.srcIn,
+        filterQuality: FilterQuality.medium,
+        excludeFromSemantics: true,
+      );
+}
+
 /// The parent's chat look (robot, bubble, background, doodles), shared
 /// app-wide and remembered between sessions.
 class SomaRobotTheme {
@@ -127,17 +212,25 @@ class SomaRobotTheme {
       ValueNotifier(SomaRobotColor.orange);
   static final ValueNotifier<SomaBubbleColor> bubble =
       ValueNotifier(SomaBubbleColor.orange);
-  static final ValueNotifier<SomaBackgroundColor> background =
-      ValueNotifier(SomaBackgroundColor.blue);
+  static final _PokeNotifier<SomaBackgroundColor> background =
+      _PokeNotifier(SomaBackgroundColor.blue);
+
+  /// The "Mine" colour, as a hue and depth so the sliders can come back to it.
+  static final ValueNotifier<Color> customColor =
+      ValueNotifier(somaMixColor(200, 0.3));
+  static double customHue = 200;
+  static double customDepth = 0.3;
   static final ValueNotifier<SomaDoodle> doodle =
       ValueNotifier(SomaDoodle.school);
+  static final ValueNotifier<SomaBarColor> bar =
+      ValueNotifier(SomaBarColor.classic);
 
   /// On other tabs, the robot floats above the bottom bar and opens Soma in a
   /// pop-up; off, it stays in its tab. Defaults to config.dart.
   static final ValueNotifier<bool> floating = ValueNotifier(floatingSomaRobot);
 
   static Listenable get all =>
-      Listenable.merge([color, bubble, background, doodle]);
+      Listenable.merge([color, bubble, background, doodle, bar]);
 
   static bool _loaded = false;
 
@@ -156,7 +249,32 @@ class SomaRobotTheme {
         p.getString('soma_background_color'), SomaBackgroundColor.blue);
     doodle.value = _pick(
         SomaDoodle.values, p.getString('soma_doodle'), SomaDoodle.school);
+    bar.value = _pick(
+        SomaBarColor.values, p.getString('soma_bar_color'), SomaBarColor.classic);
+    customHue = p.getDouble('soma_custom_hue') ?? customHue;
+    customDepth = p.getDouble('soma_custom_depth') ?? customDepth;
+    customColor.value = somaMixColor(customHue, customDepth);
+    background.poke();
     floating.value = p.getBool('soma_floating') ?? floatingSomaRobot;
+  }
+
+  /// Mixes the "Mine" colour and selects it. Saved when the slider is let go
+  /// ([save]) so dragging stays smooth.
+  static Future<void> setCustom(double hue, double depth, {bool save = false}) async {
+    customHue = hue;
+    customDepth = depth;
+    customColor.value = somaMixColor(hue, depth);
+    if (background.value != SomaBackgroundColor.custom) {
+      background.value = SomaBackgroundColor.custom;
+    } else {
+      background.poke();
+    }
+    if (save) {
+      final p = await SharedPreferences.getInstance();
+      await p.setDouble('soma_custom_hue', hue);
+      await p.setDouble('soma_custom_depth', depth);
+      await _save('soma_background_color', SomaBackgroundColor.custom);
+    }
   }
 
   static Future<void> setFloating(bool on) async {
@@ -189,6 +307,11 @@ class SomaRobotTheme {
     doodle.value = d;
     return _save('soma_doodle', d);
   }
+
+  static Future<void> setBar(SomaBarColor c) {
+    bar.value = c;
+    return _save('soma_bar_color', c);
+  }
 }
 
 const _sheetInk = Color(0xFF11142D);
@@ -215,6 +338,7 @@ Future<void> showSomaColorPicker(BuildContext context) {
             final bubble = SomaRobotTheme.bubble.value;
             final background = SomaRobotTheme.background.value;
             final doodle = SomaRobotTheme.doodle.value;
+            final bar = SomaRobotTheme.bar.value;
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -234,11 +358,14 @@ Future<void> showSomaColorPicker(BuildContext context) {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(20),
                   child: SizedBox(
-                    height: 140,
+                    height: 248,
                     child: SomaChatBackground(
                       background: background,
                       doodle: doodle,
                       cell: 48,
+                      child: Column(
+                        children: [
+                      Expanded(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(6, 0, 16, 0),
                         child: Row(
@@ -278,6 +405,10 @@ Future<void> showSomaColorPicker(BuildContext context) {
                           ],
                         ),
                       ),
+                      ),
+                      _PreviewBars(background: background, bar: bar),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -288,10 +419,54 @@ Future<void> showSomaColorPicker(BuildContext context) {
                     for (final c in SomaBackgroundColor.values)
                       _Swatch(
                         label: c.label,
-                        gradient: [c.color, c.color],
+                        gradient: c == SomaBackgroundColor.custom
+                            ? (c == background
+                                ? [c.color, c.color]
+                                : const [
+                                    Color(0xFFE11D48),
+                                    Color(0xFFF59E0B),
+                                    Color(0xFF16A34A),
+                                    Color(0xFF2563EB),
+                                    Color(0xFF9333EA),
+                                  ])
+                            : [c.color, c.color],
+                        icon: c == SomaBackgroundColor.custom
+                            ? Icons.tune_rounded
+                            : null,
                         checkColor: Colors.white,
                         selected: c == background,
-                        onTap: () => SomaRobotTheme.setBackground(c),
+                        onTap: () => c == SomaBackgroundColor.custom
+                            ? SomaRobotTheme.setCustom(
+                                SomaRobotTheme.customHue,
+                                SomaRobotTheme.customDepth,
+                                save: true)
+                            : SomaRobotTheme.setBackground(c),
+                      ),
+                  ],
+                ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOut,
+                  child: background == SomaBackgroundColor.custom
+                      // Not const: it reads the live hue and depth on every rebuild.
+                      ? _ColorMixer()
+                      : const SizedBox(width: double.infinity),
+                ),
+                const SizedBox(height: 18),
+                _SwatchSection(
+                  title: 'Chat box & menu',
+                  items: [
+                    for (final c in SomaBarColor.values)
+                      _Swatch(
+                        label: c.label,
+                        gradient: [
+                          somaInputSurfaceFor(c),
+                          somaNavSurfaceFor(background, c),
+                        ],
+                        checkColor: somaInkOn(somaNavSurfaceFor(background, c)),
+                        outlined: true,
+                        selected: c == bar,
+                        onTap: () => SomaRobotTheme.setBar(c),
                       ),
                   ],
                 ),
@@ -376,6 +551,170 @@ Future<void> showSomaColorPicker(BuildContext context) {
   );
 }
 
+/// Two sliders that mix the "Mine" background: which colour, and how deep.
+/// Everything (the preview above, the whole app) follows while dragging.
+class _ColorMixer extends StatelessWidget {
+  const _ColorMixer();
+
+  static final _rainbow = [
+    for (var h = 0; h <= 360; h += 30) somaMixColor(h.toDouble(), 0.2),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final hue = SomaRobotTheme.customHue;
+    final depth = SomaRobotTheme.customDepth;
+    Widget track(String label, List<Color> colors, double value, double max,
+            ValueChanged<double> onChanged, ValueChanged<double> onEnd) =>
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: _sheetInk.withValues(alpha: 0.6))),
+              const SizedBox(height: 6),
+              SizedBox(
+                height: 30,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      height: 14,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(colors: colors),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    SliderTheme(
+                      data: SliderThemeData(
+                        trackHeight: 14,
+                        activeTrackColor: Colors.transparent,
+                        inactiveTrackColor: Colors.transparent,
+                        overlayShape: SliderComponentShape.noOverlay,
+                        thumbColor: Colors.white,
+                        thumbShape:
+                            const RoundSliderThumbShape(enabledThumbRadius: 12, elevation: 3),
+                      ),
+                      child: Slider(
+                        value: value,
+                        max: max,
+                        onChanged: onChanged,
+                        onChangeEnd: onEnd,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+    return Container(
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.fromLTRB(14, 2, 14, 14),
+      decoration: BoxDecoration(
+        color: _sheetBlue.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          track('Colour', _rainbow, hue, 360,
+              (v) => SomaRobotTheme.setCustom(v, depth),
+              (v) => SomaRobotTheme.setCustom(v, depth, save: true)),
+          track('Depth', [somaMixColor(hue, 0), somaMixColor(hue, 1)], depth, 1,
+              (v) => SomaRobotTheme.setCustom(hue, v),
+              (v) => SomaRobotTheme.setCustom(hue, v, save: true)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The preview's chat box and bottom menu, in the chosen colours.
+class _PreviewBars extends StatelessWidget {
+  const _PreviewBars({required this.background, required this.bar});
+
+  final SomaBackgroundColor background;
+  final SomaBarColor bar;
+
+  @override
+  Widget build(BuildContext context) {
+    final input = somaInputSurfaceFor(bar);
+    final nav = somaNavSurfaceFor(background, bar);
+    final accent = background.color;
+    Widget dot(IconData icon, bool selected) => AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: selected ? accent : Colors.white,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 16, color: selected ? Colors.white : accent),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+      child: Column(
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            height: 44,
+            padding: const EdgeInsets.fromLTRB(16, 0, 5, 0),
+            decoration: BoxDecoration(
+              color: input,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Ask me anything about your kids…',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: somaInkOn(input).withValues(alpha: 0.5),
+                    ),
+                  ),
+                ),
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration:
+                      BoxDecoration(color: accent, shape: BoxShape.circle),
+                  alignment: Alignment.center,
+                  child: const SomaSendIcon(size: 16),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            height: 44,
+            margin: const EdgeInsets.symmetric(horizontal: 18),
+            decoration: BoxDecoration(
+              color: nav,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                dot(Icons.smart_toy_outlined, true),
+                dot(Icons.people_outline_rounded, false),
+                dot(Icons.chat_bubble_outline_rounded, false),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SwatchSection extends StatelessWidget {
   const _SwatchSection({required this.title, required this.items});
 
@@ -415,8 +754,12 @@ class _Swatch extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.icon,
+    this.outlined = false,
   });
 
+  /// Light swatches get a hairline edge and a half-and-half split (chat box
+  /// over menu) so they show on the white sheet.
+  final bool outlined;
   final IconData? icon;
   final String label;
   final List<Color> gradient;
@@ -443,12 +786,19 @@ class _Swatch extends StatelessWidget {
                 shape: BoxShape.circle,
                 gradient: LinearGradient(
                   colors: gradient,
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
+                  stops: outlined ? const [0.5, 0.5] : null,
+                  begin: outlined ? Alignment.topCenter : Alignment.topLeft,
+                  end: outlined
+                      ? Alignment.bottomCenter
+                      : Alignment.bottomRight,
                 ),
                 border: Border.all(
-                  color: selected ? _sheetBlue : Colors.transparent,
-                  width: 3,
+                  color: selected
+                      ? _sheetBlue
+                      : outlined
+                          ? _sheetInk.withValues(alpha: 0.12)
+                          : Colors.transparent,
+                  width: selected ? 3 : 1,
                 ),
               ),
               child: selected

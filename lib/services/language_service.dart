@@ -1,17 +1,25 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:kaascan/Api/config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:audioplayers/audioplayers.dart';
 import '../models/language_config.dart';
 export '../models/language_config.dart';
 
-/// Service to manage app localization from n8n server
+/// The app's words. They come from our backend (edited in the admin panel at
+/// Settings → App texts); the old n8n service is only a backup. Texts the app
+/// shows that the server doesn't know yet are reported once, so they appear in
+/// the panel to be edited.
 class LanguageService {
   static final LanguageService _instance = LanguageService._internal();
   factory LanguageService() => _instance;
   LanguageService._internal();
 
-  // n8n endpoints
+  // Our backend: /app/texts/languages and /app/texts/{code}
+  static String get _textsUrl => "$Base_Url/app/texts";
+
+  // n8n endpoints (backup while the backend is out of reach)
   static const String n8nBaseUrl = "https://automation.kaascan.com";
   static const String languagesListEndpoint = "/webhook/languages/list";
   static const String languageDataEndpoint = "/webhook/languages/get";
@@ -89,7 +97,12 @@ class LanguageService {
   /// Fetch list of available languages from n8n
   Future<void> fetchAvailableLanguages() async {
     try {
-      final response = await _dio.get("$n8nBaseUrl$languagesListEndpoint");
+      Response response;
+      try {
+        response = await _dio.get("$_textsUrl/languages");
+      } catch (_) {
+        response = await _dio.get("$n8nBaseUrl$languagesListEndpoint");
+      }
 
       if (response.statusCode == 200) {
         final dynamic payload = response.data;
@@ -150,11 +163,16 @@ class LanguageService {
         print("[*] Loaded language '$languageCode' from cache");
       }
 
-      // Fetch from server
-      final response = await _dio.get(
-        "$n8nBaseUrl$languageDataEndpoint",
-        queryParameters: {'code': languageCode},
-      );
+      // Fetch from server: our backend first, n8n as a backup
+      Response response;
+      try {
+        response = await _dio.get("$_textsUrl/$languageCode");
+      } catch (_) {
+        response = await _dio.get(
+          "$n8nBaseUrl$languageDataEndpoint",
+          queryParameters: {'code': languageCode},
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = Map<String, dynamic>.from(response.data);
@@ -202,7 +220,14 @@ class LanguageService {
     Map<String, String>? params,
   }) {
     if (_currentLanguage == null) {
-      return fallback ?? key;
+      // No language loaded yet: still fill the {blanks} in the built-in text.
+      var text = fallback ?? key;
+      params?.forEach((k, v) => text = text.replaceAll('{$k}', v));
+      return text;
+    }
+
+    if (fallback != null && _currentLanguage!.translate(key) == key) {
+      noteMissing(key, fallback);
     }
 
     if (params != null && params.isNotEmpty) {
@@ -219,6 +244,45 @@ class LanguageService {
   /// Short alias for translate
   String t(String key, {String? fallback, Map<String, String>? params}) {
     return translate(key, fallback: fallback, params: params);
+  }
+
+  // ── texts the server doesn't know yet ──────────────────────────────────────
+
+  static const String _cacheKeyReported = "lang_reported_keys";
+  static final RegExp _keyPattern = RegExp(r'^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$');
+  final Map<String, String> _pending = {};
+  Set<String>? _reported;
+  Timer? _flushTimer;
+
+  /// The app is showing [text] for [key] but the server has no wording for it:
+  /// tell the server (once per install), so the text appears in the panel.
+  void noteMissing(String key, String text) {
+    // Before a language has loaded we can't tell what the server is missing.
+    if (_currentLanguage == null || !_keyPattern.hasMatch(key) || _pending.containsKey(key)) return;
+    if (_reported != null && _reported!.contains('$currentLanguageCode:$key')) return;
+    _pending[key] = text.length > 2000 ? text.substring(0, 2000) : text;
+    _flushTimer ??= Timer(const Duration(seconds: 5), _flushMissing);
+  }
+
+  Future<void> _flushMissing() async {
+    _flushTimer = null;
+    final lang = currentLanguageCode;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _reported ??= (prefs.getStringList(_cacheKeyReported) ?? const []).toSet();
+      final items = _pending.entries
+          .where((e) => !_reported!.contains('$lang:${e.key}'))
+          .take(100)
+          .map((e) => {'key': e.key, 'text': e.value})
+          .toList();
+      _pending.clear();
+      if (items.isEmpty) return;
+      await _dio.post("$_textsUrl/seen", data: {'lang': lang, 'items': items});
+      _reported!.addAll(items.map((i) => '$lang:${i['key']}'));
+      await prefs.setStringList(_cacheKeyReported, _reported!.take(3000).toList());
+    } catch (_) {
+      // Offline or older backend: try again next time the text is shown.
+    }
   }
 
   /// Check if translation exists
@@ -382,7 +446,7 @@ class LanguageService {
         "success": "Success",
       },
       "home": {
-        "title": "Kaascan",
+        "title": "Somakadi",
         "send_again": "Send again",
         "history_transaction": "History transaction",
         "no_students": "No students yet",

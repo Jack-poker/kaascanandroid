@@ -1,15 +1,17 @@
+import 'package:kaascan/services/language_service.dart';
+import 'package:kaascan/components/wa_bubble.dart';
 import 'package:kaascan/components/soma_robot.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 
-/// Smart thinking indicator with rotating Kinyarwanda phrases and
+/// Smart thinking indicator with rotating status phrases (app language) and
 /// animated dots. Cycles through contextual status messages so the
 /// user stays engaged while Soma AI prepares a response.
 class TypingIndicator extends StatefulWidget {
   final String? avatarUrl;
   final String? senderName;
 
-  /// Optional status lines. Defaults to playful Kinyarwanda phrases.
+  /// Optional status lines. Defaults to modern lines in the app's language.
   final List<String>? phrases;
 
   /// The robot's face while it thinks — playful by default.
@@ -34,13 +36,38 @@ class _TypingIndicatorState extends State<TypingIndicator>
   late List<Animation<double>> _dotAnimations;
 
   // ── phrase rotation ────────────────────────────────────────────────────────
-  static const _phrases = [
-    'Ndigusoma indanga manota',
-    'Kureba amakuru',
-    'Kureba ibihembye byose',
-    'Ndiriwaza neza...',
-    'Ntegura igisubizo cyiza...',
-  ];
+  // Short, modern status lines, in the app's language.
+  static const _byLang = {
+    'en': [
+      'Thinking…',
+      'Reasoning…',
+      'Reading your children\'s cards…',
+      'Connecting the dots…',
+      'Crunching the numbers…',
+      'Double-checking…',
+      'Polishing the answer…',
+    ],
+    'rw': [
+      'Ndatekereza…',
+      'Ndasesengura…',
+      'Ndareba amakarita y\'abana…',
+      'Ndahuza amakuru…',
+      'Ndabara imibare…',
+      'Ndongera kugenzura…',
+      'Ndanoza igisubizo…',
+    ],
+    'fr': [
+      'Réflexion…',
+      'Analyse en cours…',
+      'Je lis les cartes des enfants…',
+      'Je relie les points…',
+      'Calculs en cours…',
+      'Je vérifie…',
+      'Je peaufine la réponse…',
+    ],
+  };
+
+  static List<String> get _phrases => _byLang[languageService.currentLanguageCode] ?? _byLang['en']!;
 
   int _phraseIndex = 0;
   double _phraseOpacity = 1.0;
@@ -103,27 +130,17 @@ class _TypingIndicatorState extends State<TypingIndicator>
         children: [
           SomaAvatar(mood: widget.mood),
 
-          const SizedBox(width: 8),
+          const SizedBox(width: 12),
 
-          // ── thinking bubble ───────────────────────────────────────────────
+          // ── thinking bubble: WhatsApp style, in Soma's bubble colour ──────
           Flexible(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(4),
-                  topRight: Radius.circular(20),
-                  bottomLeft: Radius.circular(20),
-                  bottomRight: Radius.circular(20),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+            child: ValueListenableBuilder<SomaBubbleColor>(
+              valueListenable: SomaRobotTheme.bubble,
+              builder: (context, bubble, child) => WaBubble(
+                color: bubble.color,
+                outgoing: false,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                child: child!,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,7 +154,7 @@ class _TypingIndicatorState extends State<TypingIndicator>
                     child: Text(
                       phrases.isEmpty ? '' : phrases[index],
                       style: const TextStyle(
-                        color: Color(0xFF0019CD),
+                        color: Colors.white,
                         fontFamily: 'minigap',
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -174,11 +191,7 @@ class _TypingIndicatorState extends State<TypingIndicator>
               height: 7,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Color.lerp(
-                  const Color(0xFF90A4D4).withValues(alpha: 0.5),
-                  const Color(0xFF0019CD),
-                  v,
-                ),
+                color: Colors.white.withValues(alpha: 0.45 + 0.55 * v),
               ),
             ),
           ),

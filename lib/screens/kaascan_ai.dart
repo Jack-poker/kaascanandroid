@@ -1,3 +1,6 @@
+import 'package:kaascan/components/soma_wave_loader.dart';
+import 'package:kaascan/components/soma_ideas.dart';
+import 'package:kaascan/components/wa_bubble.dart';
 import 'dart:async';
 import 'dart:convert' show base64Decode, jsonDecode, jsonEncode;
 import 'dart:io';
@@ -45,6 +48,8 @@ import 'package:kaascan/main.dart';
 import 'package:kaascan/provider/values_provider.dart';
 import 'package:kaascan/services/language_service.dart';
 import 'package:kaascan/services/soma_report.dart';
+import 'package:kaascan/screens/soma_report_screen.dart';
+import 'package:kaascan/screens/mode_chooser.dart';
 import 'package:kaascan/widgets/cached_network_image_wrapper.dart';
 // Optional: if your SDK exposes these, keep them imported here.
 // import 'package:qaad_shared/qaad_sdk.dart';
@@ -192,68 +197,53 @@ class _KaascanState extends State<Kaascan> {
     setState(() => _activeReport = report);
     HapticFeedback.mediumImpact();
 
+    // The face is the product and the report is the reason: the report opens
+    // on its own calm screen (Soma's face, soft tap questions, the card
+    // beneath), not as messages in the chat. The chat keeps the report as
+    // context, so the parent can still ask about it there afterwards.
     final language = languageService.currentLanguageCode;
-    final intro = report.introMessage(language);
-    final name =
-        report.studentName.isEmpty ? 'umwana wawe' : report.studentName;
-
-    valuesProvider.addUserMessage(
-      switch (language) {
-        'rw' => 'Soma, reba raporo ya $name.',
-        'fr' => 'Soma, regarde le bulletin de $name.',
-        _ => "Soma, look at $name's report card.",
-      },
+    await Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 420),
+        reverseTransitionDuration: const Duration(milliseconds: 300),
+        pageBuilder: (_, __, ___) => SomaReportScreen(
+          report: report,
+          language: language,
+          onOpenPdf: () => _showReportPdf(valuesProvider),
+          loadPhoto: () => _studentPhotoFor(report),
+        ),
+        transitionsBuilder: (_, a, __, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
+          child: child,
+        ),
+      ),
     );
-    valuesProvider.addAiResponse({
-      "ask_response": intro,
-      "response": intro,
-      "action_word": "reba",
-      "action_message": "SHOW_REPORT_PDF",
-      "mood": "playful",
-      "thinking": SomaReport.thinkingPhrases,
-      "ui": [
-        {
-          "kind": "report_topics",
-          "title": language == 'en'
-              ? 'What would you like to know?'
-              : 'Ushaka kumenya iki?',
-          "topics": report.topics(language),
-        },
-      ],
-      "_report_summary": report.toUiMap(language),
-      "_report_payload": payload,
-    });
-
-    // Ask, don't dump: the card already shows every number. The agent invites
-    // the parent to pick a topic, then answers only what they ask.
-    valuesProvider.updateWaitingask(true);
-    SomaAudio.instance.onSend();
-    try {
-      final res = await kaascan_sdk().ask_kaascan(
-        report.agentPrompt(language),
-        focusStudentId: _focusStudentId,
-        history: _recentHistory(valuesProvider),
-        engine: _engine.name,
-      );
-      if (!mounted) return payload;
-      if (res.isEmpty) {
-        valuesProvider.addAiError(
-          'Ntibyakunze kuganira ku raporo ubu. Ongera ubaze Soma ku manota.',
-        );
-      } else {
-        valuesProvider.addAiResponse(res);
-        HapticFeedback.mediumImpact();
-      }
-    } catch (e, st) {
-      debugPrint('>>> report agent failed: $e\n$st');
-      if (mounted) {
-        valuesProvider.addAiError(
-          'Ntibyakunze kuganira ku raporo ubu. Ongera ubaze Soma ku manota.',
-        );
-      }
-    }
 
     return payload;
+  }
+
+  /// The photo of the child on [report], from the parent's linked students
+  /// (matched by student ID, then by name). Null when there isn't one.
+  Future<String?> _studentPhotoFor(SomaReport report) async {
+    try {
+      final token = (await SharedPreferences.getInstance()).getString('login_token');
+      if (token == null) return null;
+      final res = await backendClient().studentsLinked(token);
+      final list = (res.data is Map ? res.data['students'] : null) as List? ?? const [];
+      final students = list.whereType<Map>().toList();
+      String norm(Object? v) => '${v ?? ''}'.trim().toLowerCase();
+      final id = norm(report.studentId);
+      final name = norm(report.studentName);
+      final match = students.where((st) => id.isNotEmpty && (norm(st['student_id']) == id || norm(st['student_code']) == id)).firstOrNull ??
+          students.where((st) {
+            final full = norm('${st['first_name'] ?? ''} ${st['last_name'] ?? ''}');
+            return name.isNotEmpty && (norm(st['name']) == name || norm(st['student_name']) == name || full == name);
+          }).firstOrNull;
+      final pic = '${match?['profile_picture'] ?? ''}'.trim();
+      return pic.isEmpty ? null : pic;
+    } catch (_) {
+      return null;
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -356,22 +346,23 @@ class _KaascanState extends State<Kaascan> {
     );
   }
 
+  /// The parent's message, WhatsApp style: white, tail on the right, the time
+  /// and blue ticks; it pops in when just sent.
   Widget _buildUserBubble(ChatMessage msg) {
-    return Align(
+    return WaPopIn(
+      key: ValueKey('user-${msg.timestamp.microsecondsSinceEpoch}'),
+      fromRight: true,
+      animate: WaPopIn.isFresh(msg.timestamp),
+      child: Align(
       alignment: Alignment.centerRight,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12, left: 60),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 12, left: 60, right: 8),
+        child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(18),
-            topRight: Radius.circular(18),
-            bottomLeft: Radius.circular(18),
-            bottomRight: Radius.circular(4),
-          ),
-        ),
+        child: WaBubble(
+        color: Colors.white,
+        outgoing: true,
+        padding: const EdgeInsets.fromLTRB(14, 9, 10, 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           mainAxisSize: MainAxisSize.min,
@@ -403,8 +394,13 @@ class _KaascanState extends State<Kaascan> {
                   fontFamily: 'minigap',
                 ),
               ),
+            const SizedBox(height: 3),
+            WaMeta(time: msg.timestamp, color: const Color(0xFF8A8FA3), ticks: true),
           ],
         ),
+      ),
+      ),
+      ),
       ),
     );
   }
@@ -1109,14 +1105,7 @@ class _KaascanState extends State<Kaascan> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 4,
-                        color: myColor,
-                      ),
-                    ),
+                    SomaWaveLoader(color: myColor, size: 56),
                     const SizedBox(height: 20),
                     Text(
                       'Turi guhuza $studentName...',
@@ -1300,7 +1289,7 @@ class _KaascanState extends State<Kaascan> {
         context: context,
         barrierDismissible: false,
         builder: (_) => const Center(
-          child: CircularProgressIndicator(color: Colors.white),
+          child: SomaWaveLoader(color: Colors.white, size: 64),
         ),
       );
 
@@ -1337,7 +1326,31 @@ class _KaascanState extends State<Kaascan> {
       // Connected, the card sits directly on the neck down to the nav.
       padding: EdgeInsets.fromLTRB(4, 8, 4, connected ? 0 : 8),
       child: Consumer<ValuesProvider>(
-        builder: (context, provider, _) => SomaChatInput(
+        builder: (context, provider, _) {
+          // The latest answer's suggestions, behind one "Ideas" pill.
+          final last = provider.messages.lastOrNull;
+          final raw = (last != null && !last.isUser && last.askResponse?['suggestions'] is List)
+              ? (last.askResponse!['suggestions'] as List).whereType<Map>().where((c) => '${c['label'] ?? ''}'.trim().isNotEmpty).toList()
+              : const <Map>[];
+          final ideas = provider.waiting_ask ? const <Map>[] : raw;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (ideas.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                  child: SomaIdeas(
+                    key: ValueKey('ideas-${last!.timestamp.microsecondsSinceEpoch}'),
+                    ideas: [for (final c in ideas) '${c['label']}'.trim()],
+                    highlight: {for (var i = 0; i < ideas.length; i++) if ('${ideas[i]['style']}' == 'primary') i},
+                    onPick: (i) {
+                      final sid = '${ideas[i]['student_id'] ?? ''}';
+                      _handleUiSend('${ideas[i]['message'] ?? ideas[i]['label']}', sid.isEmpty ? null : sid, provider);
+                    },
+                  ),
+                ),
+              SomaChatInput(
           controller: askText,
           attachments: _attachments,
           onAttach: (a) => setState(() => _attachments.add(a)),
@@ -1353,6 +1366,9 @@ class _KaascanState extends State<Kaascan> {
             debugPrint('scan returned ${bytes.length} bytes');
           },
         ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -1381,11 +1397,55 @@ class _KaascanState extends State<Kaascan> {
   // Chat column width cap so tablets and desktops don't stretch bubbles.
   static const double _maxContentWidth = 760;
 
+  /// School (here) or Personal (paying at markets): one tap to the other side.
+  Widget _modeSwitch() {
+    final rw = languageService.currentLanguageCode == 'rw';
+    final fr = languageService.currentLanguageCode == 'fr';
+    Widget seg(String label, IconData icon, bool on, VoidCallback? onTap) => GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: on ? Colors.white : Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 15, color: on ? SomaRobotTheme.background.value.color : Colors.white),
+                const SizedBox(width: 5),
+                Text(label, style: TextStyle(fontFamily: 'gilroy', fontSize: 13, fontWeight: FontWeight.w700,
+                    color: on ? SomaRobotTheme.background.value.color : Colors.white)),
+              ],
+            ),
+          ),
+        );
+    return Semantics(
+      label: 'Switch to personal payments',
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            seg(rw ? 'Ishuri' : (fr ? 'École' : 'School'), Icons.school_rounded, true, null),
+            seg(rw ? 'Njyewe' : (fr ? 'Moi' : 'Personal'), Icons.shopping_bag_rounded, false, () {
+              HapticFeedback.selectionClick();
+              openMode(context, SomakadiMode.personal);
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildAppBar() {
     final bar = Container(
       padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
       child: Row(
         children: [
+          if (!widget.embedded) _modeSwitch(),
           const Spacer(),
           if (widget.embedded && widget.onExpand != null)
             IconButton(
@@ -1585,7 +1645,7 @@ class _KaascanState extends State<Kaascan> {
                                 child: TypingIndicator(
                                   senderName: 'Somakadi AI',
                                   phrases: _activeReport != null
-                                      ? SomaReport.thinkingPhrases
+                                      ? SomaReport.thinkingPhrasesFor(languageService.currentLanguageCode)
                                       : null,
                                 ),
                               ),
@@ -1925,7 +1985,8 @@ class _SomaReportScanSheet extends StatefulWidget {
 
 class _SomaReportScanSheetState extends State<_SomaReportScanSheet>
     with TickerProviderStateMixin {
-  static const Color _blue = Color.fromARGB(255, 0, 34, 255);
+  // Follows the colour picked in Personalise Soma.
+  Color get _blue => somaAppColor;
 
   late final AnimationController _sweep = AnimationController(
     vsync: this,
@@ -1972,9 +2033,9 @@ class _SomaReportScanSheetState extends State<_SomaReportScanSheet>
     final height = MediaQuery.of(context).size.height * 0.78;
     return Container(
       height: height,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFF0019CD), Color(0xFF3B0FA8), Color(0xFF7C3AED)],
+          colors: [somaAppColorLight, somaAppColor, somaAppColorDeep],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
@@ -2038,7 +2099,7 @@ class _SomaReportScanSheetState extends State<_SomaReportScanSheet>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
-                  color: somaBrandOrange,
+                  color: Colors.white.withValues(alpha: 0.22),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(

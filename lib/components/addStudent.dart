@@ -1,9 +1,10 @@
+import 'package:kaascan/components/soma_robot.dart';
 import 'package:flutter/material.dart';
 import 'package:kaascan/dashboard/home.dart' show currentIndex;
 import 'package:kaascan/screens/kaascan_ai.dart' show somaPrompt;
 import 'package:kaascan/services/language_service.dart';
 
-const Color myColor = Color.fromARGB(255, 0, 34, 255);
+Color get myColor => somaAppColor;
 const Color myWhite = Colors.white;
 const Color myOpblue = Color.fromARGB(179, 137, 160, 255);
 const Color deepNavy = Color(0xFF1A1F36);

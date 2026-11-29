@@ -83,13 +83,14 @@ class _SomaNavConnectorState extends State<SomaNavConnector>
         height: widget.height,
         width: double.infinity,
         child: ListenableBuilder(
-          listenable: Listenable.merge([SomaRobotTheme.background, _pulse]),
+          listenable: Listenable.merge(
+              [SomaRobotTheme.background, SomaRobotTheme.bar, _pulse]),
           builder: (context, _) {
             final accent = SomaRobotTheme.background.value.color;
             return CustomPaint(
               painter: _NeckPainter(
-                top: Colors.white,
-                bottom: SomaNavGeometry.barColor(accent),
+                top: somaInputSurface,
+                bottom: somaNavSurface,
                 glow: accent,
                 progress: widget.waiting ? _pulse.value : null,
                 centerX: SomaNavGeometry.robotCenterX(

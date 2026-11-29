@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:kaascan/components/soma_robot.dart';
+import 'package:kaascan/services/soma_usage.dart';
 import 'package:kaascan/provider/values_provider.dart';
 
 /// The two Soma engines a parent can pick. Values match the backend's
@@ -19,10 +20,10 @@ extension SomaEngineInfo on SomaEngine {
       ? 'Smartest. Reads files and photos, handles long questions.'
       : 'Fastest. Quick answers for simple questions, no files.';
   SomaRobotColor get robotColor =>
-      this == SomaEngine.big ? SomaRobotColor.orange : SomaRobotColor.green;
+      this == SomaEngine.big ? SomaRobotColor.purple : SomaRobotColor.green;
 }
 
-/// The engine's own Soma robot: orange for Big, green for Nano.
+/// The engine's own Soma robot: purple for Big, green for Nano.
 class _EngineRobot extends StatelessWidget {
   const _EngineRobot(this.engine, {required this.size});
 
@@ -51,8 +52,13 @@ class _EngineRobot extends StatelessWidget {
   }
 }
 
-const _kadiBlue = Color(0xFF0019CD);
 const _ink = Color(0xFF11142D);
+
+// The chat box wears the "Chat box & menu" colour from Personalise Soma;
+// these follow it so text and buttons stay readable on light or dark.
+bool get _darkBox => somaInputSurface.computeLuminance() < 0.3;
+Color get _boxInk => somaInkOn(somaInputSurface);
+Color get _tone => _darkBox ? Colors.white : somaAppColor;
 const _maxAttachments = 3;
 const _maxBytes = 5 * 1024 * 1024;
 
@@ -76,7 +82,41 @@ class SomaChatInput extends StatelessWidget {
     required this.onSend,
     required this.onScan,
     this.onChanged,
-  });
+    this.showAdd = true,
+    this.hintText,
+  })  : showTools = true,
+        maxLength = null,
+        enabled = true;
+
+  /// The same chat box without the "+" menu and the model picker: one line
+  /// and the send button (used by the Soma report team).
+  const SomaChatInput.simple({
+    super.key,
+    required this.controller,
+    required this.onSend,
+    this.waiting = false,
+    this.enabled = true,
+    this.hintText,
+    this.maxLength,
+  })  : showTools = false,
+        attachments = const [],
+        onAttach = _ignore,
+        onRemoveAttachment = _ignore,
+        engine = SomaEngine.big,
+        onEngineChanged = _ignore,
+        onScan = _nothing,
+        onChanged = null,
+        showAdd = false;
+
+  static void _ignore(Object? _) {}
+  static void _nothing() {}
+
+  final bool showTools;
+  /// The "+" button (Soma Report, files). Off where it doesn't apply.
+  final bool showAdd;
+  final String? hintText;
+  final int? maxLength;
+  final bool enabled;
 
   final TextEditingController controller;
   final List<ChatAttachment> attachments;
@@ -90,15 +130,25 @@ class SomaChatInput extends StatelessWidget {
   final ValueChanged<String>? onChanged;
 
   bool get _canSend =>
+      enabled &&
       !waiting &&
       (controller.text.trim().isNotEmpty || attachments.isNotEmpty);
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return ListenableBuilder(
+      // The simple box has no parent rebuilding it as the parent types.
+      listenable: Listenable.merge([SomaRobotTheme.all, controller]),
+      builder: (context, _) => _box(context),
+    );
+  }
+
+  Widget _box(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
       padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: somaInputSurface,
         borderRadius: BorderRadius.circular(26),
       ),
       child: Column(
@@ -124,35 +174,35 @@ class SomaChatInput extends StatelessWidget {
               ),
             const SizedBox(height: 6),
           ],
-          TextField(
-            controller: controller,
-            minLines: 1,
-            maxLines: 5,
-            cursorColor: _kadiBlue,
-            textCapitalization: TextCapitalization.sentences,
-            onChanged: onChanged,
-            style: GoogleFonts.outfit(color: _ink, fontSize: 16),
-            decoration: InputDecoration(
-              isDense: true,
-              hintText: 'Ask me anything about your kids…',
-              hintStyle: GoogleFonts.outfit(
-                color: _ink.withValues(alpha: 0.4),
-                fontSize: 16,
-              ),
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(vertical: 8),
-            ),
-          ),
+          if (!showTools)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(child: _field()),
+                const SizedBox(width: 8),
+                _SendButton(enabled: _canSend, waiting: waiting, onTap: onSend),
+              ],
+            )
+          else ...[
+          _field(),
           const SizedBox(height: 8),
           Row(
             children: [
-              _RoundButton(
-                icon: Icons.add_rounded,
-                tooltip: 'Add files or photos',
-                onTap: () => _openAddMenu(context),
-              ),
-              const SizedBox(width: 8),
-              _EngineMenu(engine: engine, onChanged: onEngineChanged),
+              if (showAdd) ...[
+                _RoundButton(
+                  icon: Icons.add_rounded,
+                  tooltip: 'Add files or photos',
+                  onTap: () => _openAddMenu(context),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Flexible(child: _EngineMenu(engine: engine, onChanged: onEngineChanged)),
+              // Today's AI allowance, beside Big Soma (Nano is free). It
+              // shrinks first on small screens.
+              if (engine == SomaEngine.big) ...[
+                const SizedBox(width: 6),
+                Flexible(child: _TokenMeter(waiting: waiting)),
+              ],
               const Spacer(),
               _SendButton(
                 enabled: _canSend,
@@ -161,17 +211,43 @@ class SomaChatInput extends StatelessWidget {
               ),
             ],
           ),
+          ],
         ],
       ),
     );
   }
+
+  Widget _field() => TextField(
+        controller: controller,
+        enabled: enabled,
+        minLines: 1,
+        maxLines: showTools ? 5 : 4,
+        maxLength: maxLength,
+        cursorColor: _tone,
+        textCapitalization: TextCapitalization.sentences,
+        textInputAction: showTools ? null : TextInputAction.send,
+        onSubmitted: showTools ? null : (_) => _canSend ? onSend() : null,
+        onChanged: onChanged,
+        style: GoogleFonts.outfit(color: _boxInk, fontSize: 16),
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: hintText ?? 'Ask me anything about your kids…',
+          hintStyle: GoogleFonts.outfit(
+            color: _boxInk.withValues(alpha: 0.45),
+            fontSize: 16,
+          ),
+          counterText: '',
+          border: InputBorder.none,
+          contentPadding: EdgeInsets.symmetric(vertical: showTools ? 8 : 11),
+        ),
+      );
 
   // ── adding files ──────────────────────────────────────────────────────────
 
   void _openAddMenu(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: somaInputSurface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -201,17 +277,17 @@ class SomaChatInput extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: _kadiBlue.withValues(alpha: 0.08),
+                  color: _tone.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, color: _kadiBlue),
+                child: Icon(icon, color: _tone),
               ),
               title: Text(label,
                   style: GoogleFonts.outfit(
-                      fontWeight: FontWeight.w600, color: _ink)),
+                      fontWeight: FontWeight.w600, color: _boxInk)),
               subtitle: Text(sub,
                   style: GoogleFonts.outfit(
-                      fontSize: 12, color: _ink.withValues(alpha: 0.55))),
+                      fontSize: 12, color: _boxInk.withValues(alpha: 0.55))),
               onTap: () {
                 Navigator.pop(sheet);
                 go();
@@ -226,23 +302,23 @@ class SomaChatInput extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: _ink.withValues(alpha: 0.06),
+                  color: _boxInk.withValues(alpha: 0.06),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, color: _ink.withValues(alpha: 0.6)),
+                child: Icon(icon, color: _boxInk.withValues(alpha: 0.6)),
               ),
               title: Row(
                 children: [
                   Text(label,
                       style: GoogleFonts.outfit(
-                          fontWeight: FontWeight.w600, color: _ink)),
+                          fontWeight: FontWeight.w600, color: _boxInk)),
                   const SizedBox(width: 8),
-                  badge('SOON', _ink),
+                  badge('SOON', _boxInk),
                 ],
               ),
               subtitle: Text(sub,
                   style: GoogleFonts.outfit(
-                      fontSize: 12, color: _ink.withValues(alpha: 0.55))),
+                      fontSize: 12, color: _boxInk.withValues(alpha: 0.55))),
             ),
           );
         }
@@ -262,7 +338,7 @@ class SomaChatInput extends StatelessWidget {
                       height: 42,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: somaBrandOrange.withValues(alpha: 0.10),
+                        color: _tone.withValues(alpha: _darkBox ? 0.16 : 0.10),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: const _EngineRobot(SomaEngine.big, size: 34),
@@ -271,23 +347,23 @@ class SomaChatInput extends StatelessWidget {
                       children: [
                         Text('Soma Report',
                             style: GoogleFonts.outfit(
-                                fontWeight: FontWeight.w600, color: _ink)),
+                                fontWeight: FontWeight.w600, color: _boxInk)),
                         const SizedBox(width: 8),
                         _somaReportEnabled
-                            ? badge('BETA', somaBrandOrange)
-                            : badge('SOON', _ink),
+                            ? badge('BETA', _tone)
+                            : badge('SOON', _boxInk),
                       ],
                     ),
                     subtitle: Text('Scan a school report card',
                         style: GoogleFonts.outfit(
-                            fontSize: 12, color: _ink.withValues(alpha: 0.55))),
+                            fontSize: 12, color: _boxInk.withValues(alpha: 0.55))),
                     onTap: () {
                       Navigator.pop(sheet);
                       onScan();
                     },
                   ),
                 ),
-                const Divider(height: 16, indent: 20, endIndent: 20),
+                Divider(height: 16, indent: 20, endIndent: 20, color: _boxInk.withValues(alpha: 0.1)),
                 soon(Icons.photo_camera_rounded, 'Camera',
                     'Take a photo of a receipt or report',
                     () => _pickImage(ImageSource.camera)),
@@ -383,7 +459,7 @@ class _RoundButton extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: _kadiBlue.withValues(alpha: 0.08),
+        color: _tone.withValues(alpha: _darkBox ? 0.14 : 0.08),
         shape: const CircleBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -391,7 +467,7 @@ class _RoundButton extends StatelessWidget {
           child: SizedBox(
             width: 40,
             height: 40,
-            child: Icon(icon, color: _kadiBlue, size: 24),
+            child: Icon(icon, color: _tone, size: 24),
           ),
         ),
       ),
@@ -422,8 +498,8 @@ class _EngineMenuState extends State<_EngineMenu> {
       onOpen: () => setState(() => _open = true),
       onClose: () => setState(() => _open = false),
       style: MenuStyle(
-        backgroundColor: const WidgetStatePropertyAll(Colors.white),
-        surfaceTintColor: const WidgetStatePropertyAll(Colors.white),
+        backgroundColor: WidgetStatePropertyAll(somaInputSurface),
+        surfaceTintColor: WidgetStatePropertyAll(somaInputSurface),
         elevation: const WidgetStatePropertyAll(10),
         shadowColor:
             WidgetStatePropertyAll(Colors.black.withValues(alpha: 0.18)),
@@ -441,7 +517,7 @@ class _EngineMenuState extends State<_EngineMenu> {
               fontSize: 11,
               fontWeight: FontWeight.w700,
               letterSpacing: 1.6,
-              color: _ink.withValues(alpha: 0.45),
+              color: _boxInk.withValues(alpha: 0.45),
             ),
           ),
         ),
@@ -460,8 +536,8 @@ class _EngineMenuState extends State<_EngineMenu> {
         label: 'Model: ${widget.engine.label}',
         child: Material(
           color: _open
-              ? _kadiBlue.withValues(alpha: 0.12)
-              : _kadiBlue.withValues(alpha: 0.06),
+              ? _tone.withValues(alpha: _darkBox ? 0.2 : 0.12)
+              : _tone.withValues(alpha: _darkBox ? 0.12 : 0.06),
           borderRadius: BorderRadius.circular(20),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -473,12 +549,16 @@ class _EngineMenuState extends State<_EngineMenu> {
                 children: [
                   _EngineRobot(widget.engine, size: 20),
                   const SizedBox(width: 6),
-                  Text(
-                    widget.engine.label,
-                    style: GoogleFonts.outfit(
-                      color: _ink,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                  Flexible(
+                    child: Text(
+                      widget.engine.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.outfit(
+                        color: _boxInk,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 2),
@@ -487,7 +567,7 @@ class _EngineMenuState extends State<_EngineMenu> {
                     duration: const Duration(milliseconds: 200),
                     child: Icon(
                       Icons.expand_more_rounded,
-                      color: _ink.withValues(alpha: 0.5),
+                      color: _boxInk.withValues(alpha: 0.5),
                       size: 18,
                     ),
                   ),
@@ -520,7 +600,7 @@ class _EngineOption extends StatelessWidget {
       selected: selected,
       label: '${engine.label}. ${engine.blurb}',
       child: Material(
-        color: selected ? _kadiBlue.withValues(alpha: 0.06) : Colors.transparent,
+        color: selected ? _tone.withValues(alpha: 0.06) : Colors.transparent,
         borderRadius: BorderRadius.circular(14),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -555,12 +635,16 @@ class _EngineOption extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Text(
-                            engine.label,
-                            style: GoogleFonts.outfit(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: _ink,
+                          Flexible(
+                            child: Text(
+                              engine.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.outfit(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: _boxInk,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 6),
@@ -568,7 +652,7 @@ class _EngineOption extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 6, vertical: 1),
                             decoration: BoxDecoration(
-                              color: _ink.withValues(alpha: 0.06),
+                              color: _boxInk.withValues(alpha: 0.06),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
@@ -576,7 +660,7 @@ class _EngineOption extends StatelessWidget {
                               style: GoogleFonts.outfit(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w600,
-                                color: _ink.withValues(alpha: 0.6),
+                                color: _boxInk.withValues(alpha: 0.6),
                               ),
                             ),
                           ),
@@ -588,7 +672,7 @@ class _EngineOption extends StatelessWidget {
                         style: GoogleFonts.outfit(
                           fontSize: 12,
                           height: 1.3,
-                          color: _ink.withValues(alpha: 0.55),
+                          color: _boxInk.withValues(alpha: 0.55),
                         ),
                       ),
                     ],
@@ -598,8 +682,8 @@ class _EngineOption extends StatelessWidget {
                 AnimatedOpacity(
                   opacity: selected ? 1 : 0,
                   duration: const Duration(milliseconds: 150),
-                  child: const Icon(Icons.check_rounded,
-                      color: _kadiBlue, size: 20),
+                  child: Icon(Icons.check_rounded,
+                      color: _tone, size: 20),
                 ),
               ],
             ),
@@ -631,7 +715,7 @@ class _SendButton extends StatelessWidget {
         width: 44,
         height: 44,
         decoration: BoxDecoration(
-          color: enabled || waiting ? _kadiBlue : _ink.withValues(alpha: 0.12),
+          color: enabled || waiting ? _tone : _boxInk.withValues(alpha: 0.12),
           shape: BoxShape.circle,
         ),
         child: Material(
@@ -643,8 +727,11 @@ class _SendButton extends StatelessWidget {
             child: Center(
               child: waiting
                   ? const _ThinkingDots()
-                  : const Icon(Icons.arrow_upward_rounded,
-                      color: Colors.white, size: 24),
+                  : SomaSendIcon(
+                      color: _darkBox && (enabled || waiting)
+                          ? _ink
+                          : Colors.white,
+                      size: 20),
             ),
           ),
         ),
@@ -704,7 +791,8 @@ class _ThinkingDotsState extends State<_ThinkingDots>
         width: 6,
         height: 6,
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.3 + 0.7 * t),
+          color: (_darkBox ? _ink : Colors.white)
+              .withValues(alpha: 0.3 + 0.7 * t),
           shape: BoxShape.circle,
         ),
       ),
@@ -744,7 +832,7 @@ class _AttachmentStrip extends StatelessWidget {
                     width: 22,
                     height: 22,
                     decoration: BoxDecoration(
-                      color: _ink,
+                      color: _boxInk,
                       shape: BoxShape.circle,
                       border: Border.all(color: Colors.white, width: 2),
                     ),
@@ -794,7 +882,7 @@ class AttachmentPreview extends StatelessWidget {
       height: size,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: _kadiBlue.withValues(alpha: 0.07),
+        color: _tone.withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -803,7 +891,7 @@ class AttachmentPreview extends StatelessWidget {
             ext == 'PDF'
                 ? Icons.picture_as_pdf_rounded
                 : Icons.description_rounded,
-            color: _kadiBlue,
+            color: _tone,
             size: 22,
           ),
           const SizedBox(width: 8),
@@ -819,12 +907,12 @@ class AttachmentPreview extends StatelessWidget {
                   style: GoogleFonts.outfit(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: _ink),
+                      color: _boxInk),
                 ),
                 Text(
                   ext,
                   style: GoogleFonts.outfit(
-                      fontSize: 11, color: _ink.withValues(alpha: 0.5)),
+                      fontSize: 11, color: _boxInk.withValues(alpha: 0.5)),
                 ),
               ],
             ),
@@ -834,3 +922,274 @@ class AttachmentPreview extends StatelessWidget {
     );
   }
 }
+
+// ── token meter ─────────────────────────────────────────────────────────────
+
+/// A small ring that fills as the parent uses today's AI allowance. Tap for
+/// the details. Hidden when the panel sets no limit.
+class _TokenMeter extends StatefulWidget {
+  const _TokenMeter({required this.waiting});
+  final bool waiting;
+
+  @override
+  State<_TokenMeter> createState() => _TokenMeterState();
+}
+
+class _TokenMeterState extends State<_TokenMeter> {
+  @override
+  void initState() {
+    super.initState();
+    SomaUsage.refresh();
+  }
+
+  @override
+  void didUpdateWidget(_TokenMeter old) {
+    super.didUpdateWidget(old);
+    // An answer just arrived: it may have used tokens.
+    if (old.waiting && !widget.waiting) SomaUsage.refresh();
+  }
+
+  static Color toneFor(SomaUsage u) => u.over
+      ? const Color(0xFFE5484D)
+      : u.percent >= 80
+          ? const Color(0xFFF5A524)
+          : _tone;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<SomaUsage?>(
+      valueListenable: SomaUsage.current,
+      builder: (context, u, _) {
+        // Always shown beside Big Soma: the ring fills toward today's limit.
+        final limited = u != null && u.limited;
+        final color = u == null ? _boxInk.withValues(alpha: 0.35) : toneFor(u);
+        final label = u == null
+            ? '—'
+            : limited
+                ? '${compactTokens(u.used)}/${compactTokens(u.limit)}'
+                : compactTokens(u.used);
+        return Semantics(
+          button: true,
+          label: u == null
+              ? 'AI usage'
+              : limited
+                  ? 'AI used today: ${u.percent.round()} percent of the daily limit'
+                  : 'AI used today: ${u.used} tokens, no daily limit',
+          child: Material(
+            color: _tone.withValues(alpha: _darkBox ? 0.12 : 0.06),
+            borderRadius: BorderRadius.circular(20),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => _showUsage(context, u),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(7, 7, 10, 7),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          TweenAnimationBuilder<double>(
+                            tween: Tween(end: limited ? (u.percent / 100).clamp(0.0, 1.0) : 0.0),
+                            duration: const Duration(milliseconds: 700),
+                            curve: Curves.easeOutCubic,
+                            builder: (_, v, __) => SizedBox.expand(
+                              child: CircularProgressIndicator(
+                                value: v,
+                                strokeWidth: 3,
+                                strokeCap: StrokeCap.round,
+                                backgroundColor: _boxInk.withValues(alpha: 0.12),
+                                color: color,
+                              ),
+                            ),
+                          ),
+                          if (u != null && !limited) Icon(Icons.all_inclusive_rounded, size: 11, color: _boxInk.withValues(alpha: 0.55)),
+                          if (u != null && u.over) Icon(Icons.bolt_rounded, size: 11, color: color),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.outfit(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: _boxInk.withValues(alpha: 0.75),
+                            fontFeatures: const [FontFeature.tabularFigures()])),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showUsage(BuildContext context, SomaUsage? u) {
+    SomaUsage.refresh();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: somaInputSurface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => _UsageSheet(usage: u),
+    );
+  }
+}
+
+class _UsageSheet extends StatelessWidget {
+  const _UsageSheet({required this.usage});
+  final SomaUsage? usage;
+
+  String _resetsIn() {
+    final at = usage?.resetsAt;
+    if (at == null) return 'soon';
+    final d = at.difference(DateTime.now());
+    if (d.isNegative) return 'soon';
+    final h = d.inHours, m = d.inMinutes % 60;
+    return h > 0 ? '${h}h ${m}m' : '${m}m';
+  }
+
+  Widget _plain(String title, String body) => SafeArea(
+        child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 12, 22, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(width: 40, height: 4, decoration: BoxDecoration(color: _boxInk.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(2))),
+              ),
+              const SizedBox(height: 18),
+              Row(children: [
+                const _EngineRobot(SomaEngine.big, size: 30),
+                const SizedBox(width: 8),
+                Expanded(child: Text(title, style: GoogleFonts.outfit(fontSize: 16, fontWeight: FontWeight.w600, color: _boxInk))),
+              ]),
+              const SizedBox(height: 10),
+              Text(body, style: GoogleFonts.outfit(fontSize: 14, height: 1.4, color: _boxInk.withValues(alpha: 0.7))),
+            ],
+          ),
+        ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final usage = this.usage;
+    if (usage == null) {
+      return _plain('AI usage', 'Your daily AI usage will show here once Somakadi turns it on. Nano Soma is always free.');
+    }
+    if (!usage.limited) {
+      return _plain('${compactTokens(usage.used)} tokens today',
+          'There is no daily limit right now. When Somakadi sets one, this ring fills as you use Big Soma. Nano Soma is always free.');
+    }
+    final u = usage;
+    final color = _TokenMeterState.toneFor(u);
+    final muted = _boxInk.withValues(alpha: 0.55);
+    return SafeArea(
+      child: SingleChildScrollView(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 12, 22, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(width: 40, height: 4, decoration: BoxDecoration(color: _boxInk.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(2))),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                const _EngineRobot(SomaEngine.big, size: 30),
+                const SizedBox(width: 8),
+                Text('Big Soma today', style: GoogleFonts.outfit(fontSize: 16, fontWeight: FontWeight.w600, color: _boxInk)),
+                const Spacer(),
+                Text('${u.percent.round()}%', style: GoogleFonts.outfit(fontSize: 16, fontWeight: FontWeight.w600, color: color)),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Text.rich(
+              TextSpan(children: [
+                TextSpan(text: compactTokens(u.used), style: GoogleFonts.outfit(fontSize: 30, fontWeight: FontWeight.w700, color: _boxInk)),
+                TextSpan(text: '  of ${compactTokens(u.limit)} tokens', style: GoogleFonts.outfit(fontSize: 15, color: muted)),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: SizedBox(
+                height: 8,
+                child: Stack(
+                  children: [
+                    Container(color: _boxInk.withValues(alpha: 0.08)),
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: (u.percent / 100).clamp(0.0, 1.0)),
+                      duration: const Duration(milliseconds: 800),
+                      curve: Curves.easeOutCubic,
+                      builder: (_, v, __) => FractionallySizedBox(
+                        widthFactor: v,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                            gradient: LinearGradient(colors: [color.withValues(alpha: 0.75), color]),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(u.over ? 'Used up for today' : '${compactTokens(u.remaining)} left',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.outfit(fontSize: 13, fontWeight: FontWeight.w600, color: u.over ? color : _boxInk)),
+                ),
+                Icon(Icons.schedule_rounded, size: 14, color: muted),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text('Resets in ${_resetsIn()}',
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.outfit(fontSize: 13, color: muted)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: _boxInk.withValues(alpha: 0.05), borderRadius: BorderRadius.circular(14)),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _EngineRobot(SomaEngine.nano, size: 26),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      u.over
+                          ? 'Soma is answering with Nano Soma until the reset. Nano is free and always on.'
+                          : 'When this runs out, Soma keeps helping with Nano Soma until midnight. Nano is free.',
+                      style: GoogleFonts.outfit(fontSize: 13, height: 1.35, color: _boxInk.withValues(alpha: 0.75)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      ),
+    );
+  }
+}
+

@@ -1,8 +1,8 @@
+import 'package:kaascan/components/soma_wave_loader.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:kaascan/onBoradingScreen.dart';
-import 'package:lottie/lottie.dart';
-import 'package:loading_animation_widget/loading_animation_widget.dart';
 
 const Color myColor = Color.fromARGB(255, 0, 34, 255);
 const Color myWhite = Colors.white;
@@ -51,73 +51,16 @@ class _SplashscreenState extends State<Splashscreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Color.fromARGB(255, 255, 60, 0),
-      body: Stack(
-        children: [
-          // Main centered content
-          Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 280,
-                  height: 280,
-                  child: Image.asset(
-                    'assets/soma_logo.png',
-                    height: 200,
-                    scale: 0.5,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                LoadingAnimationWidget.discreteCircle(
-                  color: Color.fromARGB(255, 0, 34, 255),
-                  size: 40,
-                ),
-              ],
-            ),
-          ),
-
-          // Minimal Professional Footer
-          Positioned(
-            bottom: 40,
-            left: 0,
-            right: 0,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  "SECURE • SMART • RELIABLE",
-                  style: TextStyle(
-                    fontFamily: "gilroy",
-                    fontSize: 11,
-                    letterSpacing: 5,
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    "v3.0.0 • Crafted with Excellence",
-                    style: TextStyle(
-                      fontFamily: "gilroy-light",
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF1A1F36).withValues(alpha: 0.5),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // The refined wordmark (v2): white "Soma", blue "kadi", the tap dot on the i.
+            SvgPicture.asset('assets/brand/somakadi-wordmark-splash.svg', width: 250, semanticsLabel: 'Somakadi'),
+            const SizedBox(height: 36),
+            const SomaWaveLoader(color: Colors.white, size: 44),
+          ],
+        ),
       ),
     );
   }

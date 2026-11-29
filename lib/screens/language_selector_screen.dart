@@ -1,8 +1,8 @@
+import 'package:kaascan/components/soma_wave_loader.dart';
 import 'package:flutter/material.dart';
 import 'package:kaascan/Auth/login.dart';
 import '../services/language_service.dart';
 import '../models/language_config.dart';
-import 'package:loading_animation_widget/loading_animation_widget.dart';
 
 class LanguageSelectorScreen extends StatefulWidget {
   const LanguageSelectorScreen({super.key});
@@ -88,10 +88,7 @@ class _LanguageSelectorScreenState extends State<LanguageSelectorScreen> {
       ),
       body: _isLoading
           ? Center(
-              child: LoadingAnimationWidget.discreteCircle(
-                color: const Color(0xFF0022FF),
-                size: 50,
-              ),
+              child: SomaWaveLoader(color: const Color(0xFF0022FF), size: 50),
             )
           : ListView(
               padding: const EdgeInsets.all(16),

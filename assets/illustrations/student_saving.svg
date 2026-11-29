@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 200">
+  <!-- leaves behind (nature) -->
+  <path d="M10 200 C8 160 30 132 62 126 C58 158 42 186 10 200 Z" fill="#22C55E" opacity="0.55"/>
+  <path d="M30 200 C34 170 52 150 76 146 C70 172 56 190 30 200 Z" fill="#16A34A" opacity="0.7"/>
+  <path d="M214 200 C218 168 204 146 184 140 C184 166 194 188 214 200 Z" fill="#22C55E" opacity="0.5"/>
+
+  <!-- child -->
+  <path d="M40 200 C40 152 58 128 88 128 C118 128 136 152 136 200 Z" fill="#2B4BFF"/>
+  <path d="M74 131 L88 152 L102 131 Z" fill="#FFFFFF"/>
+  <path d="M84 140 L88 152 L92 140 Z" fill="#FF3C00"/>
+  <rect x="80" y="108" width="16" height="22" rx="6" fill="#6E4127"/>
+  <circle cx="58" cy="86" r="6" fill="#8B5A3C"/>
+  <circle cx="118" cy="86" r="6" fill="#8B5A3C"/>
+  <circle cx="88" cy="82" r="30" fill="#8B5A3C"/>
+  <path d="M58 80 C58 56 72 48 88 48 C104 48 118 56 118 80 C112 68 102 63 88 63 C74 63 64 68 58 80 Z" fill="#1C120D"/>
+  <circle cx="64" cy="64" r="7" fill="#1C120D"/><circle cx="74" cy="54" r="8" fill="#1C120D"/>
+  <circle cx="88" cy="50" r="8" fill="#1C120D"/><circle cx="102" cy="54" r="8" fill="#1C120D"/>
+  <circle cx="112" cy="64" r="7" fill="#1C120D"/>
+  <path d="M74 82 Q79 76 84 82" stroke="#1C120D" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+  <path d="M92 82 Q97 76 102 82" stroke="#1C120D" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+  <circle cx="71" cy="93" r="5" fill="#FF7A59" opacity="0.45"/>
+  <circle cx="105" cy="93" r="5" fill="#FF7A59" opacity="0.45"/>
+  <path d="M78 94 Q88 106 98 94 Q88 99 78 94 Z" fill="#5A1E12"/>
+
+  <!-- arm reaching to the jar -->
+  <path d="M120 150 C132 146 142 140 150 132" stroke="#2B4BFF" stroke-width="14" fill="none" stroke-linecap="round"/>
+  <circle cx="152" cy="130" r="8" fill="#8B5A3C"/>
+
+  <!-- coin going in -->
+  <circle cx="160" cy="106" r="9" fill="#FFB020"/>
+  <circle cx="160" cy="106" r="5.5" fill="none" stroke="#E08A00" stroke-width="1.6"/>
+
+  <!-- the jar with coins, and the plant growing out of it -->
+  <path d="M182 128 C182 110 184 96 190 84" stroke="#15803D" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+  <path d="M188 100 C200 98 210 88 212 76 C198 76 190 86 188 100 Z" fill="#22C55E"/>
+  <path d="M184 112 C172 112 162 104 160 92 C174 92 182 100 184 112 Z" fill="#16A34A"/>
+  <path d="M190 84 C192 74 200 68 208 66 C206 76 198 82 190 84 Z" fill="#4ADE80"/>
+  <rect x="152" y="140" width="60" height="58" rx="16" fill="#FFFFFF" opacity="0.92"/>
+  <rect x="158" y="132" width="48" height="10" rx="4" fill="#FF3C00"/>
+  <ellipse cx="182" cy="186" rx="22" ry="5" fill="#FFB020"/>
+  <ellipse cx="182" cy="180" rx="22" ry="5" fill="#FFC94D"/>
+  <ellipse cx="176" cy="174" rx="16" ry="4.5" fill="#FFB020"/>
+  <ellipse cx="188" cy="168" rx="13" ry="4" fill="#FFC94D"/>
+  <rect x="156" y="146" width="6" height="34" rx="3" fill="#FFFFFF" opacity="0.9"/>
+
+  <!-- sparkles -->
+  <path d="M134 40 l3 8 l8 3 l-8 3 l-3 8 l-3 -8 l-8 -3 l8 -3 Z" fill="#FFFFFF" opacity="0.85"/>
+  <path d="M200 38 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2 Z" fill="#FFC94D"/>
+</svg>

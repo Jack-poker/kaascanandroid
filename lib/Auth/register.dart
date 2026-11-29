@@ -10,6 +10,7 @@ import '../Api/client.dart';
 import '../services/language_service.dart';
 import '../screens/language_selector_screen.dart';
 import 'package:kaascan/sdk/kaascan_sdk.dart';
+import 'package:kaascan/utils/friendly_error.dart';
 
 const Color myColor = Color.fromARGB(255, 0, 34, 255);
 const Color myWhite = Colors.white;
@@ -136,8 +137,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
         message: languageService.t(
           'errors.registration_error',
-          params: {'error': e.toString()},
-          fallback: "Habaye ikosa mu kwiyandikisha: $e",
+          params: {'error': friendlyError(e)},
+          fallback: "Habaye ikosa mu kwiyandikisha: ${friendlyError(e)}",
         ),
         isError: true,
       );
@@ -488,7 +489,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       children: [
         Hero(
           tag: 'logo',
-          child: Image.asset("assets/soma_logo.png", height: 56),
+          child: Image.asset("assets/brand/somakadi-on-orange.png", height: 40),
         ),
         // const SizedBox(height: 20),
         // Text(

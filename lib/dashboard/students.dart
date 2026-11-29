@@ -1,3 +1,6 @@
+import 'package:kaascan/components/soma_wave_loader.dart';
+import 'package:kaascan/components/soma_chat_background.dart';
+import 'package:kaascan/components/soma_robot.dart';
 import 'package:kaascan/components/payment_logos.dart';
 import 'dart:math';
 
@@ -11,7 +14,6 @@ import 'package:kaascan/Api/client.dart';
 import 'package:kaascan/Api/config.dart';
 import 'package:kaascan/Auth/unified_auth.dart';
 import 'package:kaascan/dashboard/home.dart';
-import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:modal_bottom_sheet/modal_bottom_sheet.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -28,6 +30,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:lottie/lottie.dart';
 import 'package:kaascan/components/addStudent.dart';
 import 'package:kaascan/screens/savings_screen.dart';
+import 'package:kaascan/utils/friendly_error.dart';
 
 class Students extends StatefulWidget {
   const Students({super.key});
@@ -67,7 +70,7 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
   // Premium color palette: Pure and Precise
   static const Color brandBlue = Color(0xFF0038FF);
   static const Color brandOrange = Color(0xFFFF5A00);
-  static const Color myColor = Color(0xFF0038FF);
+  static Color get myColor => somaAppColor;
   static const Color myWhite = Color(0xFFFFFFFF);
   static const Color myOpBlue = Color.fromARGB(15, 0, 56, 255);
   static const Color deepNavy = Color(0xFF11142D);
@@ -342,10 +345,7 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
         context: context,
         barrierDismissible: false,
         builder: (context) => Center(
-          child: LoadingAnimationWidget.staggeredDotsWave(
-            color: myColor,
-            size: 60,
-          ),
+          child: SomaWaveLoader(color: myColor, size: 60),
         ),
       );
       try {
@@ -434,7 +434,7 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
                             ),
                             child: Text(
                               schoolName,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14,
                                 color: myColor,
                                 fontFamily: "gilroy",
@@ -708,7 +708,7 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
                   );
                 }
               } catch (e) {
-                setState(() => statusMessage = "[x]An error occurred: $e");
+                setState(() => statusMessage = "[x]${friendlyError(e)}");
               } finally {
                 setState(() => isResetting = false);
               }
@@ -789,7 +789,7 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
                           const SizedBox(height: 16),
                           Text(
                             studentPin!,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 42,
                               fontWeight: FontWeight.w900,
                               color: myColor,
@@ -922,7 +922,7 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
                     controller: reset_pin,
                     obscureText: false,
                     keyboardType: TextInputType.number,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: myColor,
                       fontSize: 24,
                       fontWeight: FontWeight.w900,
@@ -952,7 +952,7 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(20),
-                        borderSide: const BorderSide(color: myColor, width: 2),
+                        borderSide: BorderSide(color: myColor, width: 2),
                       ),
                     ),
                   ),
@@ -972,10 +972,7 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
                   ],
                   const SizedBox(height: 32),
                   if (isResetting)
-                    LoadingAnimationWidget.discreteCircle(
-                      color: myColor,
-                      size: 45,
-                    )
+                    SomaWaveLoader(color: myColor, size: 45)
                   else
                     SizedBox(
                       width: double.infinity,
@@ -1097,7 +1094,9 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: myColor,
-      body: Stack(
+      // The parent's colour and doodles from Personalise Soma, like Soma's chat.
+      body: SomaChatBackground(
+        child: Stack(
         children: [
           SafeArea(
             child: Column(
@@ -1152,9 +1151,9 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    LoadingAnimationWidget.discreteCircle(
-                      color: const Color.fromARGB(255, 255, 255, 255),
-                      size: 60,
+                    const SomaWaveLoader(
+                      color: Colors.white,
+                      size: 64,
                     ),
                     SizedBox(height: 16),
                     Text(
@@ -1172,6 +1171,7 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
               ),
             ),
         ],
+      ),
       ),
     );
   }
@@ -1314,7 +1314,7 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
                                   studentName.isEmpty
                                       ? "Select Student"
                                       : studentName,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: myColor,
                                     fontSize: 18,
                                     fontWeight: FontWeight.w800,
@@ -1497,7 +1497,7 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
           color: myWhite.withValues(alpha: 0.1),
           shape: BoxShape.circle,
         ),
-        child: const Icon(Icons.more_horiz, color: myColor, size: 18),
+        child: Icon(Icons.more_horiz, color: myColor, size: 18),
       ),
       onSelected: (value) {
         if (value == 'withdraw') {
@@ -1509,7 +1509,7 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
         }
       },
       itemBuilder: (context) => [
-        const PopupMenuItem(
+        PopupMenuItem(
           value: 'withdraw',
           child: Row(
             children: [
@@ -1521,7 +1521,7 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
           ),
         ),
         if (_canResetPin)
-          const PopupMenuItem(
+          PopupMenuItem(
             value: 'reset',
             child: Row(
               children: [
@@ -1596,10 +1596,10 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
               0, 0, 0, 1, 0, //
             ]),
             child: Image.asset(
-              'assets/soma_logo.png',
-              height: 22,
+              'assets/brand/somakadi-mono-white.png',
+              height: 20,
               fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => const Icon(
+              errorBuilder: (_, __, ___) => Icon(
                 Icons.qr_code_2_outlined,
                 color: myColor,
               ),
@@ -1655,7 +1655,7 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
                 height: 200,
                 child: PrettyQrView.data(
                   data: qrCodeValue,
-                  decoration: const PrettyQrDecoration(
+                  decoration: PrettyQrDecoration(
                     shape: PrettyQrShape.custom(
                       PrettyQrSquaresSymbol(
                         color: Color.fromARGB(255, 255, 60, 0),
@@ -1680,7 +1680,7 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
                 onPressed: () => Navigator.pop(context),
                 child: Text(
                   languageService.t('common.close', fallback: "Close"),
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: myColor,
                     fontWeight: FontWeight.w700,
                   ),
@@ -1952,7 +1952,7 @@ class _StudentsState extends State<Students> with TickerProviderStateMixin {
                               ),
                               child: Text(
                                 "${(student["account_balance"] as num?)?.toDouble().toStringAsFixed(0) ?? "0"} RWF",
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: "gilroy-light",
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,

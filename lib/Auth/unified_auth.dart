@@ -1,6 +1,8 @@
+import 'package:kaascan/components/soma_wave_loader.dart';
 import 'dart:ui';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:kaascan/screens/mode_chooser.dart';
 import 'package:flutter/services.dart';
 import 'package:kaascan/Api/client.dart';
 import 'package:kaascan/Auth/login.dart';
@@ -8,7 +10,6 @@ import 'package:kaascan/Auth/pinAuth.dart' hide myColor, myWhite;
 import 'package:kaascan/dashboard/home.dart' hide myColor, myWhite;
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:kaascan/services/language_service.dart';
 
 // Premium design constants
@@ -194,7 +195,7 @@ class _UnifiedAuthScreenState extends State<UnifiedAuthScreen>
   void _onAuthSuccess() {
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (context) => DashboardNav()),
+      MaterialPageRoute(builder: (context) => const ModeChooserScreen()),
       (route) => false,
     );
   }
@@ -282,10 +283,7 @@ class _UnifiedAuthScreenState extends State<UnifiedAuthScreen>
             Container(
               color: Colors.black.withValues(alpha: 0.3),
               child: Center(
-                child: LoadingAnimationWidget.discreteCircle(
-                  color: myColor,
-                  size: 50,
-                ),
+                child: SomaWaveLoader(color: Colors.white, size: 60),
               ),
             ),
         ],
@@ -611,7 +609,7 @@ class _DevicePermissionScreenState extends State<DevicePermissionScreen> {
                                     ? () => Navigator.pushAndRemoveUntil(
                                         context,
                                         MaterialPageRoute(
-                                          builder: (context) => DashboardNav(),
+                                          builder: (context) => const ModeChooserScreen(),
                                         ),
                                         (route) => false,
                                       )

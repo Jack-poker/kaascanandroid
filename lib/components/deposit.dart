@@ -1,3 +1,5 @@
+import 'package:kaascan/components/soma_wave_loader.dart';
+import 'package:kaascan/components/soma_robot.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -9,7 +11,7 @@ import 'package:kaascan/dashboard/home.dart' hide myColor;
 import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
-const Color myColor = Color.fromARGB(255, 0, 34, 255);
+Color get myColor => somaAppColor;
 const Color myWhite = Colors.white;
 const Color myOpblue = Color.fromARGB(179, 137, 160, 255);
 const Color deepNavy = Color(0xFF1A1F36);
@@ -179,10 +181,7 @@ class DepositController extends GetxController {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (isPending)
-                LoadingAnimationWidget.staggeredDotsWave(
-                  color: myColor,
-                  size: 50,
-                ),
+                SomaWaveLoader(color: myColor, size: 56),
               if (isSuccess)
                 const Icon(
                   Icons.check_circle_rounded,
@@ -382,7 +381,7 @@ class _DepositState extends State<Deposit> {
                             Icons.arrow_back,
                             () => Navigator.pop(context),
                           ),
-                          const Skeleton.keep(
+                          Skeleton.keep(
                             child: Text(
                               "Kohereza",
                               style: TextStyle(
@@ -465,7 +464,7 @@ class _DepositState extends State<Deposit> {
                               ),
                               Text(
                                 _formatCurrency(controller.depositAmount.value),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 56,
                                   fontWeight: FontWeight.w700,
                                   fontFamily: "gilroy",

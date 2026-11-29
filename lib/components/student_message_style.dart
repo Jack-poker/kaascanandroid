@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:kaascan/components/kid_avatar.dart';
 import 'package:kaascan/services/student_messages.dart';
 import 'package:kaascan/widgets/cached_network_image_wrapper.dart';
 
@@ -241,21 +242,8 @@ class MessageAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final initials = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty)
-        .take(2)
-        .map((p) => p[0].toUpperCase())
-        .join();
-    final fallback = Container(
-      color: accent.color,
-      alignment: Alignment.center,
-      child: Text(
-        initials.isEmpty ? '?' : initials,
-        style: TextStyle(fontFamily: 'gilroy', fontSize: size * 0.33, color: accent.on),
-      ),
-    );
+    // No photo (or it fails to load): a drawn child on the message's colour.
+    final fallback = KidAvatar(seed: name.trim().isEmpty ? '?' : name.trim().toLowerCase(), background: accent.color);
     final radius = BorderRadius.circular(size * 0.34);
     return SizedBox(
       width: size,
@@ -273,7 +261,7 @@ class MessageAvatar extends StatelessWidget {
               borderRadius: BorderRadius.circular(size * 0.26),
               child: SizedBox.expand(
                 child: (url ?? '').startsWith('http')
-                    ? CachedNetworkImageWrapper(imageUrl: url!, errorWidget: fallback)
+                    ? CachedNetworkImageWrapper(imageUrl: url!, placeholder: fallback, errorWidget: fallback)
                     : fallback,
               ),
             ),

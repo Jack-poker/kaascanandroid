@@ -1,3 +1,4 @@
+import 'package:kaascan/services/waiting_room.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:async';
@@ -24,6 +25,10 @@ final api_Call = Dio(BaseOptions(
   InterceptorsWrapper(
     onRequest: (options, handler) {
       debugPrint('[API] ➡️ ${options.method} ${options.path}');
+      // Who we are, and our room on the server (see services/waiting_room.dart).
+      options.headers[WaitingRoom.appHeader] = WaitingRoom.appVersion;
+      final ticket = WaitingRoom.ticket;
+      if (ticket != null) options.headers['X-Room-Ticket'] = ticket;
       handler.next(options);
     },
     onResponse: (response, handler) {
@@ -42,6 +47,11 @@ final api_Call = Dio(BaseOptions(
           ServerStatus.reportFailure(overloaded: true);
         } else if (code < 500) {
           ServerStatus.reportSuccess(); // the server answered, even if with an error
+        }
+
+        // The server is full and asks the app to wait in line (Enforce mode).
+        if (code == 429 && response.data is Map && response.data['queue'] == true) {
+          WaitingRoom.join();
         }
 
         // JWT expired or invalid — clear session and redirect to login
@@ -552,10 +562,12 @@ Future<Response> Login(
     );
   }
 
-  Future<Response> walletTransactions(token) async {
+  /// One page of the parent's history (the server allows up to 200 per page).
+  Future<Response> walletTransactions(token, {int offset = 0, int limit = 20}) async {
     return _safeRequest(
       () => api_Call.get(
         "$base_Url/transactions/recent",
+        queryParameters: {"offset": offset, "limit": limit},
         options: Options(headers: {"Authorization": "Bearer $token"}),
       ),
       "[FAIL] FETCH TRANSACTIONS",

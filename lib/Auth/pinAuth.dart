@@ -1,4 +1,6 @@
+import 'package:kaascan/components/soma_robot.dart';
 import 'package:flutter/material.dart';
+import 'package:kaascan/screens/mode_chooser.dart';
 import 'package:flutter_overlay_loader/flutter_overlay_loader.dart';
 import 'package:kaascan/Auth/login.dart';
 import 'package:kaascan/Auth/login.dart';
@@ -14,7 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/language_service.dart';
 import '../screens/language_selector_screen.dart';
 
-const Color myColor = Color.fromARGB(255, 0, 34, 255);
+Color get myColor => somaAppColor;
 const Color myWhite = Colors.white;
 const Color myOpblue = Color.fromARGB(179, 137, 160, 255);
 const Color deepNavy = Color(0xFF1A1F36);
@@ -38,7 +40,7 @@ class _pinScreenState extends State<pinScreen> {
   final defaultPinTheme = PinTheme(
     width: 65,
     height: 70,
-    textStyle: const TextStyle(
+    textStyle: TextStyle(
       fontSize: 28,
       color: myColor,
       fontFamily: "gilroy-light",
@@ -86,7 +88,7 @@ class _pinScreenState extends State<pinScreen> {
                             children: [
                               Text(
                                 widget.isReset ? "Reset PIN" : "Genzura kode",
-                                style: const TextStyle(
+                                style: TextStyle(
                                   color: myColor,
                                   fontSize: 28,
                                   fontFamily: "gilroy-light",
@@ -113,7 +115,7 @@ class _pinScreenState extends State<pinScreen> {
                               const SizedBox(height: 40),
                               Pinput(
                                 defaultPinTheme: defaultPinTheme.copyWith(
-                                  textStyle: const TextStyle(
+                                  textStyle: TextStyle(
                                     fontSize: 28,
                                     color: myColor,
                                     fontFamily: "gilroy-light",
@@ -129,7 +131,7 @@ class _pinScreenState extends State<pinScreen> {
                                   ),
                                 ),
                                 focusedPinTheme: defaultPinTheme.copyWith(
-                                  textStyle: const TextStyle(
+                                  textStyle: TextStyle(
                                     fontSize: 28,
                                     color: myColor,
                                     fontFamily: "gilroy-light",
@@ -320,7 +322,7 @@ class _pinScreenState extends State<pinScreen> {
             Text(
               languageService.t(
                 'auth.secure_encryption',
-                fallback: "kaascan",
+                fallback: "Somakadi",
               ),
               style: TextStyle(
                 color: Colors.white.withValues(alpha: 0.7),
@@ -407,7 +409,7 @@ class _pinScreenState extends State<pinScreen> {
       children: [
         Hero(
           tag: 'logo',
-          child: Image.asset("assets/soma_logo.png", height: 56),
+          child: Image.asset("assets/brand/somakadi-on-orange.png", height: 40),
         ),
         // const SizedBox(height: 20),
         // Text(
@@ -527,12 +529,8 @@ class _pinScreenState extends State<pinScreen> {
             } else {
               Navigator.pushReplacement(
                 context,
-                MaterialPageRoute(
-                  builder: (innerContext) => ChangeNotifierProvider<ValuesProvider>(
-                    create: (_) => ValuesProvider(),
-                    child: DashboardNav(),
-                  ),
-                ),
+                // First: children's school cards, or paying for yourself?
+                MaterialPageRoute(builder: (innerContext) => const ModeChooserScreen()),
               );
             }
           }
@@ -585,7 +583,7 @@ class _pinScreenState extends State<pinScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             color: myColor,
             fontWeight: FontWeight.bold,
             fontFamily: "gilroy-light",
@@ -601,7 +599,7 @@ class _pinScreenState extends State<pinScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text(
+            child: Text(
               "OK",
               style: TextStyle(color: myColor, fontWeight: FontWeight.bold),
             ),

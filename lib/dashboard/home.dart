@@ -1,3 +1,4 @@
+import 'package:kaascan/components/soma_wave_loader.dart';
 import 'package:kaascan/components/payment_logos.dart';
 import 'package:kaascan/services/soma_charge_reminder.dart';
 import 'package:kaascan/services/soma_home_widget.dart';
@@ -34,7 +35,6 @@ import 'package:kaascan/provider/values_provider.dart';
 import 'package:kaascan/screens/kaascan_ai.dart';
 import 'package:provider/provider.dart';
 import 'package:kaascan/splash.dart' hide lightBlue;
-import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:modal_bottom_sheet/modal_bottom_sheet.dart';
 import 'package:phone_form_field/phone_form_field.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -48,6 +48,9 @@ import 'package:showcaseview/showcaseview.dart';
 import '../services/language_service.dart';
 import '../screens/language_selector_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter/services.dart';
+import 'package:kaascan/components/soma_chat_background.dart';
+import 'package:kaascan/components/parent_avatar.dart';
 import 'package:kaascan/Auth/unified_auth.dart';
 import 'package:kaascan/controllers/ads_controller.dart';
 import 'package:kaascan/models/ad_item.dart';
@@ -96,7 +99,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   // Premium color palette: Coinbase Blue & OrangeRed
   static const Color brandBlue = Color(0xFF0052FF); // Coinbase Blue
   static const Color brandOrange = Color(0xFFFF4500); // OrangeRed
-  static const Color myColor = Color(0xFF0052FF);
+  static Color get myColor => somaAppColor;
   static const Color myWhite = Color(0xFFFFFFFF);
   static const Color myBlack = Color(0xFF0052FF);
   static const Color deepNavy = Color(0xFF11142D);
@@ -707,8 +710,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Image.asset(
-                        'assets/soma_logo.png',
-                        height: 28,
+                        'assets/brand/somakadi-mono-white.png',
+                        height: 24,
                         color: Colors.white,
                         errorBuilder: (_, __, ___) => const Text(
                           'SOMAKADI',
@@ -806,13 +809,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(CupertinoIcons.arrow_up_right_circle_fill,
+                    Icon(CupertinoIcons.arrow_up_right_circle_fill,
                         size: 18, color: myColor),
                     const SizedBox(width: 8),
                     Text(
                       languageService.t('home.withdraw',
                           fallback: "Withdraw"),
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: myColor,
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
@@ -895,7 +898,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           child: Container(
             padding: const EdgeInsets.all(32),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [myColor, Color(0xFF6B8CFF)],
@@ -1053,7 +1056,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     onPressed: () => Navigator.of(ctx).pop(),
                     child: Text(
                       languageService.t('common.close', fallback: 'Close'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: "gilroy-light",
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -1077,16 +1080,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              languageService.t('home.title', fallback: 'Kaascan'),
-              style: const TextStyle(
-                color: Color.fromARGB(255, 0, 34, 255),
-                fontSize: 35,
-                fontWeight: FontWeight.w900,
-                fontFamily: "gilroy",
-                letterSpacing: 2,
-              ),
-            ),
+            // The Somakadi logo (never translated).
+            Image.asset('assets/brand/somakadi-on-light.png', height: 30, semanticLabel: 'Somakadi'),
+            const SizedBox(height: 4),
             if (_userId.isNotEmpty)
               Text(
                 "ID: $_userId",
@@ -1416,10 +1412,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           height: double.infinity,
           fit: BoxFit.cover,
           placeholder: Center(
-            child: LoadingAnimationWidget.discreteCircle(
-              color: brandBlue,
-              size: 30,
-            ),
+            child: SomaWaveLoader(color: brandBlue, size: 44),
           ),
           errorWidget: Center(child: Icon(Icons.error_outline, color: softGray)),
         );
@@ -2461,10 +2454,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       ),
       body: isLoading
           ? Center(
-              child: LoadingAnimationWidget.discreteCircle(
-                color: myColor,
-                size: 60,
-              ),
+              child: SomaWaveLoader(color: myColor, size: 60),
             )
           : notifications.isEmpty
           ? _buildEmptyState()
@@ -2803,7 +2793,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final emailUri = Uri(
         scheme: 'mailto',
         path: 'support@kaascan.com',
-        query: 'subject=KaaScan Support Request',
+        query: 'subject=Somakadi Support Request',
       );
       if (await canLaunchUrl(emailUri)) {
         await launchUrl(emailUri);
@@ -2819,7 +2809,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: Column(
           children: [
-            Image.asset("assets/soma_logo.png", height: 60),
+            Image.asset("assets/brand/somakadi-on-light.png", height: 40),
             const SizedBox(height: 16),
             // const Text(
             //   "Kaascan",
@@ -2838,7 +2828,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               languageService.t(
                 'settings.about_content',
                 fallback:
-                    "Kaascan is Rwanda's fintech solution for student pocket money management. Safe, secure, and transparent.",
+                    "Somakadi is Rwanda's fintech solution for student pocket money management. Safe, secure, and transparent.",
               ),
               textAlign: TextAlign.center,
               style: const TextStyle(
@@ -2857,7 +2847,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text(
+            child: Text(
               "OK",
               style: TextStyle(color: myColor, fontWeight: FontWeight.bold),
             ),
@@ -2878,277 +2868,328 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color.fromARGB(255, 0, 30, 255),
-      appBar: AppBar(
-        backgroundColor: myColor,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_rounded, color: Color.fromARGB(255, 255, 255, 255)),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          languageService.t('settings.settings', fallback: "Settings"),
-          style: const TextStyle(
-            color: Color.fromARGB(255, 255, 255, 255),
-            fontFamily: "gilroy",
-            fontWeight: FontWeight.w800,
-            fontSize: 20,
-          ),
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          _buildSettingsSection(
-            title: languageService.t(
-              'settings.account_security',
-              fallback: "Account & Security",
-            ),
-            items: [
-              _buildSettingItem(
-                icon: Icons.person_outline_rounded,
-                title: languageService.t(
-                  'settings.profile',
-                  fallback: "Profile",
-                ),
-                subtitle: languageService.t(
-                  'settings.profile_subtitle',
-                  fallback: "Edit your profile details",
-                ),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const ProfileScreen(),
-                    ),
-                  );
-                },
-              ),
-              _buildSettingItem(
-                icon: Icons.security_rounded,
-                title: languageService.t(
-                  'settings.security',
-                  fallback: "Security",
-                ),
-                subtitle: languageService.t(
-                  'settings.security_subtitle',
-                  fallback: "PIN and login security",
-                ),
-                onTap: _showSecuritySettings,
-              ),
-              _buildSettingItem(
-                icon: Icons.fingerprint_rounded,
-                title: languageService.t(
-                  'settings.biometrics',
-                  fallback: "Biometric Login",
-                ),
-                subtitle: languageService.t(
-                  'settings.biometrics_subtitle',
-                  fallback: "Use fingerprint to unlock",
-                ),
-                trailing: Switch(
-                  value: biometricsEnabled,
-                  onChanged: _updateBiometrics,
-                  activeThumbColor: Colors.lightGreen,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          _buildSettingsSection(
-            title: languageService.t(
-              'settings.preferences',
-              fallback: "Preferences",
-            ),
-            items: [
-              _buildSettingItem(
-                icon: Icons.notifications_outlined,
-                title: languageService.t(
-                  'settings.notifications',
-                  fallback: "Notifications",
-                ),
-                subtitle: languageService.t(
-                  'settings.notifications_subtitle',
-                  fallback: "Manage how you receive alerts",
-                ),
-                trailing: Switch(
-                  value: notificationsEnabled,
-                  onChanged: _updateNotification,
-                  activeThumbColor: Colors.lightGreen,
-                ),
-              ),
-              _buildSettingItem(
-                icon: Icons.language_rounded,
-                title: languageService.t(
-                  'settings.select_language',
-                  fallback: "Ururimi",
-                ),
-                subtitle:
-                    languageService.getCurrentLanguage()?.name ?? "English",
-                onTap: () {
-                  _showLanguagePicker(context);
-                },
-              ),
-              _buildSettingItem(
-                icon: Icons.auto_awesome_rounded,
-                title: languageService.t(
-                  'settings.show_featured',
-                  fallback: "Show Featured Updates",
-                ),
-                subtitle: languageService.t(
-                  'settings.show_featured_subtitle',
-                  fallback: "Show or hide the featured content section",
-                ),
-                trailing: Switch(
-                  value: _showFeatured,
-                  onChanged: (value) async {
-                    final prefs = await SharedPreferences.getInstance();
-                    await prefs.setBool('show_featured_updates', value);
-                    setState(() {
-                      _showFeatured = value;
-                    });
-                  },
-                  activeThumbColor: Colors.lightGreen,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          _buildSettingsSection(
-            title: languageService.t(
-              'settings.help',
-              fallback: "Help & Support",
-            ),
-            items: [
-              _buildSettingItem(
-                icon: Icons.help_outline_rounded,
-                title: languageService.t(
-                  'settings.contact_us',
-                  fallback: "Contact Us",
-                ),
-                subtitle: languageService.t(
-                  'settings.get_help_subtitle',
-                  fallback: "Get help from our team",
-                ),
-                onTap: _launchContactSupport,
-              ),
-              _buildSettingItem(
-                icon: Icons.info_outline_rounded,
-                title: languageService.t('settings.about', fallback: "About"),
-                subtitle:
-                    "${languageService.t('settings.version', fallback: "Version")} 3.0.0",
-                onTap: _showAboutDialog,
-              ),
-            ],
-          ),
-          const SizedBox(height: 32),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color.fromARGB(255, 255, 255, 255),
-              foregroundColor: Colors.redAccent,
-              padding: const EdgeInsets.symmetric(vertical: 18),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              elevation: 0,
-              side: BorderSide(color: Colors.redAccent.withValues(alpha: 0.2)),
-            ),
-            icon: const Icon(Icons.logout_rounded),
-            label: Text(
-              languageService.t(
-                'settings.logout',
-                fallback: "Sohoka muri Konti",
-              ),
-              style: const TextStyle(
-                fontFamily: "gilroy",
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            onPressed: _handleLogout,
-          ),
+  // ── iOS-style settings on the parent's chat background ─────────────────────
+
+  static const _ink = Color(0xFF111111);
+  static const _grey = Color(0xFF8A8A8E); // iOS secondary label
+  static const _sep = Color(0xFFE3E3E8); // iOS separator
+  static const _iosGreen = Color(0xFF34C759);
+
+  String _t(String key, String fallback) => languageService.t(key, fallback: fallback);
+
+  Future<void> _confirmLogout() async {
+    final ok = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: Text(_t('settings.logout_q', 'Log out?')),
+        content: Text(_t('settings.logout_d', 'You will need your phone number and PIN to log in again.')),
+        actions: [
+          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx, false), child: Text(_t('common.cancel', 'Cancel'))),
+          CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(ctx, true), child: Text(_t('settings.logout_short', 'Log out'))),
         ],
       ),
     );
+    if (ok == true) await _handleLogout();
   }
 
-  Widget _buildSettingsSection({
-    required String title,
-    required List<Widget> items,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 12),
-          child: Text(
-            title,
-            style: const TextStyle(
-              color: myColor,
-              fontFamily: "gilroy",
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.5,
-            ),
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: myColor,
+        body: SomaChatBackground(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(16, top + 6, 16, 40),
+            physics: const BouncingScrollPhysics(),
+            children: [
+              // Back button and the large title, like iOS
+              Align(
+                alignment: Alignment.centerLeft,
+                child: CupertinoButton(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(44, 44),
+                  onPressed: () => Navigator.pop(context),
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), shape: BoxShape.circle),
+                    child: const Icon(CupertinoIcons.chevron_back, color: Colors.white, size: 22),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 6, 4, 18),
+                child: Text(
+                  _t('settings.settings', 'Settings'),
+                  style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: -0.6),
+                ),
+              ),
+
+              // The account row, like the Apple ID row
+              _group([
+                _ProfileRow(
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen())),
+                ),
+              ]),
+
+              _header(_t('settings.account_security', 'Account & Security')),
+              _group([
+                _row(
+                  icon: CupertinoIcons.lock_fill,
+                  color: const Color(0xFF0A84FF),
+                  title: _t('settings.security', 'PIN & security'),
+                  onTap: _showSecuritySettings,
+                ),
+                _row(
+                  icon: Icons.fingerprint_rounded,
+                  color: const Color(0xFF30B0C7),
+                  title: _t('settings.biometrics', 'Biometric login'),
+                  trailing: CupertinoSwitch(value: biometricsEnabled, activeTrackColor: _iosGreen, onChanged: _updateBiometrics),
+                ),
+              ]),
+              _footer(_t('settings.biometrics_subtitle', 'Use your fingerprint or face to unlock the app.')),
+
+              _header(_t('settings.preferences', 'Preferences')),
+              _group([
+                _row(
+                  icon: CupertinoIcons.bell_fill,
+                  color: const Color(0xFFFF3B30),
+                  title: _t('settings.notifications', 'Notifications'),
+                  trailing: CupertinoSwitch(value: notificationsEnabled, activeTrackColor: _iosGreen, onChanged: _updateNotification),
+                ),
+                _row(
+                  icon: CupertinoIcons.globe,
+                  color: const Color(0xFF5856D6),
+                  title: _t('settings.select_language', 'Language'),
+                  value: languageService.getCurrentLanguage()?.name ?? 'English',
+                  onTap: () => _showLanguagePicker(context),
+                ),
+                _row(
+                  icon: CupertinoIcons.sparkles,
+                  color: const Color(0xFFFF9500),
+                  title: _t('settings.show_featured', 'Featured updates'),
+                  trailing: CupertinoSwitch(
+                    value: _showFeatured,
+                    activeTrackColor: _iosGreen,
+                    onChanged: (value) async {
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.setBool('show_featured_updates', value);
+                      setState(() => _showFeatured = value);
+                    },
+                  ),
+                ),
+              ]),
+              _footer(_t('settings.show_featured_subtitle', 'Show or hide the featured section on the home screen.')),
+
+              _header(_t('settings.help', 'Help & Support')),
+              _group([
+                _row(
+                  icon: CupertinoIcons.chat_bubble_2_fill,
+                  color: _iosGreen,
+                  title: _t('settings.contact_us', 'Contact us'),
+                  onTap: _launchContactSupport,
+                ),
+                _row(
+                  icon: CupertinoIcons.info,
+                  color: const Color(0xFF8E8E93),
+                  title: _t('settings.about', 'About'),
+                  value: '3.0.0',
+                  onTap: _showAboutDialog,
+                ),
+              ]),
+
+              const SizedBox(height: 28),
+              _group([
+                CupertinoButton(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  onPressed: _confirmLogout,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Text(
+                      _t('settings.logout_short', 'Log out'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontFamily: 'gilroy', color: Color(0xFFFF3B30), fontSize: 17, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 18),
+              Center(
+                child: Text(
+                  'Somakadi · ${_t('settings.version', 'Version')} 3.0.0',
+                  style: TextStyle(fontFamily: 'gilroy', color: Colors.white.withValues(alpha: 0.6), fontSize: 12.5),
+                ),
+              ),
+            ],
           ),
         ),
-        Container(
-          decoration: BoxDecoration(
-            color: myWhite,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: softGray.withValues(alpha: 0.1)),
-          ),
-          child: Column(children: items),
-        ),
-      ],
+      ),
     );
   }
 
-  Widget _buildSettingItem({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    VoidCallback? onTap,
-    Widget? trailing,
-  }) {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      leading: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(colors: [myColor, myColor]),
-          borderRadius: BorderRadius.circular(14),
+  /// A small uppercase label above a group, as in iOS.
+  Widget _header(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 26, 16, 8),
+        child: Text(
+          text.toUpperCase(),
+          style: TextStyle(fontFamily: 'gilroy', color: Colors.white.withValues(alpha: 0.75), fontSize: 12.5, fontWeight: FontWeight.w600, letterSpacing: 0.6),
         ),
-        child: Icon(icon, color: myWhite, size: 24),
-      ),
-      title: Text(
-        title,
-        style: const TextStyle(
-          color: Color.fromARGB(255, 30, 29, 29),
-          fontFamily: "gilroy",
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      subtitle: Text(
-        subtitle,
-        style: const TextStyle(
-          color: myColor,
-          fontFamily: "gilroy",
-          fontSize: 13,
+      );
+
+  /// A short note under a group, as in iOS.
+  Widget _footer(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Text(text, style: TextStyle(fontFamily: 'gilroy', color: Colors.white.withValues(alpha: 0.7), fontSize: 13, height: 1.35)),
+      );
+
+  /// White rounded group with hairlines between rows (inset after the icon).
+  Widget _group(List<Widget> rows) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: ColoredBox(
+        color: Colors.white,
+        child: Column(
+          children: [
+            for (var i = 0; i < rows.length; i++) ...[
+              rows[i],
+              if (i < rows.length - 1) const Padding(padding: EdgeInsets.only(left: 60), child: Divider(height: 0.6, thickness: 0.6, color: _sep)),
+            ],
+          ],
         ),
       ),
-      trailing:
-          trailing ??
-          const Icon(
-            Icons.arrow_forward_ios_rounded,
-            color: Colors.lightGreen,
-            size: 16,
+    );
+  }
+
+  /// One iOS row: coloured icon tile, title, optional value, chevron or switch.
+  Widget _row({required IconData icon, required Color color, required String title, String? value, Widget? trailing, VoidCallback? onTap}) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        highlightColor: const Color(0xFFE5E5EA),
+        splashColor: Colors.transparent,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 54),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(7)),
+                  child: Icon(icon, color: Colors.white, size: 18),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(title, style: const TextStyle(fontFamily: 'gilroy', color: _ink, fontSize: 16.5)),
+                ),
+                if (value != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8, right: 6),
+                    child: Text(value, style: const TextStyle(fontFamily: 'gilroy', color: _grey, fontSize: 16)),
+                  ),
+                trailing ?? (onTap != null ? const Icon(CupertinoIcons.chevron_forward, color: Color(0xFFC4C4C7), size: 18) : const SizedBox.shrink()),
+              ],
+            ),
           ),
-      onTap: onTap,
+        ),
+      ),
+    );
+  }
+}
+
+/// The account row at the top: initials, name and phone number.
+class _ProfileRow extends StatefulWidget {
+  const _ProfileRow({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  State<_ProfileRow> createState() => _ProfileRowState();
+}
+
+class _ProfileRowState extends State<_ProfileRow> {
+  String _name = '';
+  String _phone = '';
+
+  @override
+  void initState() {
+    super.initState();
+    ParentAvatarChoice.load();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final phone = prefs.getString('phonenumber') ?? '';
+      if (mounted) setState(() => _phone = phone);
+      final token = prefs.getString('login_token');
+      if (token == null) return;
+      final res = await backendClient().Profile(token);
+      final data = (res.data['data'] ?? res.data['profile']) as Map?;
+      final name = '${data?['name'] ?? ''}'.trim();
+      if (mounted && name.isNotEmpty) setState(() => _name = name);
+    } catch (e) {
+      debugPrint('[settings] profile: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = _name.isEmpty ? languageService.t('settings.profile', fallback: 'Your profile') : _name;
+    final initials = _name.isEmpty
+        ? ''
+        : _name.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).take(2).map((p) => p[0].toUpperCase()).join();
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: widget.onTap,
+        highlightColor: const Color(0xFFE5E5EA),
+        splashColor: Colors.transparent,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+          child: Row(
+            children: [
+              ValueListenableBuilder<int?>(
+                valueListenable: ParentAvatarChoice.value,
+                builder: (_, choice, __) => choice != null
+                    ? SizedBox(width: 58, height: 58, child: ClipOval(child: ParentAvatar(index: choice)))
+                    : Container(
+                        width: 58,
+                        height: 58,
+                        alignment: Alignment.center,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF3D5AFE), Color(0xFF0022FF)]),
+                        ),
+                        child: initials.isEmpty
+                            ? const Icon(CupertinoIcons.person_fill, color: Colors.white, size: 28)
+                            : Text(initials, style: const TextStyle(fontFamily: 'gilroy', color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
+                      ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontFamily: 'gilroy', color: Color(0xFF111111), fontSize: 20, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 3),
+                    Text(
+                      _phone.isEmpty ? languageService.t('settings.profile_subtitle', fallback: 'Edit your profile details') : _phone,
+                      style: const TextStyle(fontFamily: 'gilroy', color: Color(0xFF8A8A8E), fontSize: 14.5),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(CupertinoIcons.chevron_forward, color: Color(0xFFC4C4C7), size: 18),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -3179,6 +3220,7 @@ class _DashboardNavState extends State<DashboardNav>
     currentIndex.value = 0; // Default to AI screen
     currentIndex.addListener(_onIndexChanged);
     SomaRobotTheme.background.addListener(_onIndexChanged);
+    SomaRobotTheme.bar.addListener(_onIndexChanged);
     SomaRobotTheme.floating.addListener(_onIndexChanged);
     SomaRobotTheme.ensureLoaded();
     WidgetsBinding.instance.addObserver(this);
@@ -3209,6 +3251,7 @@ class _DashboardNavState extends State<DashboardNav>
   void dispose() {
     currentIndex.removeListener(_onIndexChanged);
     SomaRobotTheme.background.removeListener(_onIndexChanged);
+    SomaRobotTheme.bar.removeListener(_onIndexChanged);
     SomaRobotTheme.floating.removeListener(_onIndexChanged);
     _soma.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -3222,10 +3265,8 @@ class _DashboardNavState extends State<DashboardNav>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // On the AI tab, match the parent's chosen chat background.
-      backgroundColor: currentIndex.value == 0
-          ? SomaRobotTheme.background.value.color
-          : myColor,
+      // Every tab wears the parent's chosen colour.
+      backgroundColor: somaAppColor,
       body: currentIndex.value == 0
           ? ChangeNotifierProvider<ValuesProvider>.value(
               value: _soma,
@@ -3248,7 +3289,7 @@ class _DashboardNavState extends State<DashboardNav>
           24,
         ),
         decoration: BoxDecoration(
-          color: SomaNavGeometry.barColor(_navAccent),
+          color: somaNavSurface,
           borderRadius: BorderRadius.circular(30),
         ),
         child: Row(
@@ -3336,11 +3377,9 @@ class _DashboardNavState extends State<DashboardNav>
     );
   }
 
-  /// The nav follows the page behind it: the parent's chat background on the
-  /// AI tab, the app blue elsewhere.
-  Color get _navAccent => currentIndex.value == 0
-      ? SomaRobotTheme.background.value.color
-      : myColor;
+  /// The nav wears the colour the parent picked in "Personalise Soma", on
+  /// every tab.
+  Color get _navAccent => somaAppColor;
 
   Widget _buildRobotNavItem() {
     final isSelected = currentIndex.value == 0;
@@ -3403,7 +3442,7 @@ class _DashboardNavState extends State<DashboardNav>
                         decoration: BoxDecoration(
                           color: const Color(0xFFFF6A00),
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: SomaNavGeometry.barColor(_navAccent), width: 2),
+                          border: Border.all(color: somaNavSurface, width: 2),
                         ),
                         child: Text(
                           count > 9 ? '9+' : '$count',
@@ -3425,7 +3464,7 @@ class _DashboardNavState extends State<DashboardNav>
 
 // Global Color constants (Unifying with the new palette)
 const Color navIconColor = Color(0xFFC6F400);
-const Color myColor = Color.fromARGB(255, 0, 34, 255); // Lime Green
+Color get myColor => somaAppColor;
 const Color myWhite = Colors.white;
 const Color myBlack = Color(0xFF121212); // Deep Black
 const Color deepNavy = Color(0xFF1A1F36);

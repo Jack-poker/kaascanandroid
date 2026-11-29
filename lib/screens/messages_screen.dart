@@ -1,11 +1,14 @@
+import 'package:kaascan/components/soma_wave_loader.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 import 'package:kaascan/components/soma_chat_background.dart';
 import 'package:kaascan/components/soma_robot.dart';
 import 'package:kaascan/components/student_message_style.dart';
+import 'package:kaascan/components/wa_bubble.dart';
 import 'package:kaascan/dashboard/home.dart' show currentIndex;
 import 'package:kaascan/dashboard/send_money_ui.dart';
 import 'package:kaascan/dashboard/transactions.dart';
@@ -17,10 +20,18 @@ import 'package:kaascan/services/student_messages.dart';
 import 'package:kaascan/widgets/cached_network_image_wrapper.dart';
 
 const _blue = Color(0xFF0022FF);
-const _ink = Color(0xFF14172B);
 const _muted = Color(0xFF6B7280);
 const _orange = Color(0xFFFF6A00);
 const _green = Color(0xFF0E9F6E);
+
+// Message bubbles: clean near-black, like a dark chat theme.
+const _bubble = Color(0xFF111215);
+const _bubbleOut = Color(0xFF1F2129);
+const _onBubbleSoft = Color(0xFFA3A8B5);
+const _bubbleLine = Color(0x17FFFFFF);
+
+/// An accent made readable on the black bubble.
+Color _bright(Color c) => Color.lerp(c, Colors.white, 0.28)!;
 
 /// The third tab: what the children sent from school (card taps), with their
 /// savings and the transaction history one switch away.
@@ -218,7 +229,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   Widget _body() {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.4));
+      return const Center(child: SomaWaveLoader(color: Colors.white, size: 64));
     }
     if (_failed && _messages.isEmpty) {
       return _placeholder(
@@ -258,18 +269,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
     );
   }
 
-  Widget _sectionLabel(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 6, 4, 10),
-    child: Text(
-      text.toUpperCase(),
-      style: TextStyle(
-        fontFamily: 'gilroy',
-        fontSize: 11,
-        letterSpacing: 1.1,
-        color: Colors.white.withValues(alpha: 0.7),
-      ),
-    ),
-  );
+  // WhatsApp's centred day pill.
+  Widget _sectionLabel(String text) => WaDayPill(text);
 
   Widget _placeholder({required SomaMood mood, required String title, required String body}) {
     return LayoutBuilder(
@@ -309,6 +310,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
   }
 }
 
+/// One message from a child (or the school), WhatsApp style: their photo,
+/// a white bubble with their name in their colour and the time, reply
+/// buttons under it, and the parent's answer as a bubble on the right.
 class _MessageCard extends StatelessWidget {
   const _MessageCard({required this.message, required this.parent});
 
@@ -326,196 +330,177 @@ class _MessageCard extends StatelessWidget {
     final busy = parent._busy.contains(m.id);
     final unread = m.status == 'new';
     final words = (m.text ?? '').trim();
+    final answered = m.isMoney && (m.status == 'approved' || m.status == 'declined');
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-      decoration: BoxDecoration(
-        color: accent.wash,
-        borderRadius: BorderRadius.circular(28),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 18, offset: const Offset(0, 8))],
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Who + when
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              MessageAvatar(name: m.studentName, url: m.photoUrl, accent: accent, unread: unread),
+              MessageAvatar(name: m.studentName, url: m.photoUrl, accent: accent, unread: unread, size: 38),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      m.studentName.isEmpty ? _t('Umwana', 'Your child', 'Votre enfant') : m.studentName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontFamily: 'gilroy', fontSize: 16, color: _ink),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: WaBubble(
+                    color: _bubble,
+                    outgoing: false,
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 9, 12, 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Who, like a sender name in a WhatsApp group.
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      m.studentName.isEmpty ? _t('Umwana', 'Your child', 'Votre enfant') : m.studentName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontFamily: 'gilroy', fontSize: 14, fontWeight: FontWeight.w700, color: _bright(accent.color)),
+                                    ),
+                                  ),
+                                  _StatusChip(status: m.status, t: _t),
+                                ],
+                              ),
+                              Text(
+                                m.isSchool
+                                    ? (m.sender ?? m.school ?? _t('Ishuri', 'School', 'École'))
+                                    : (m.school ?? _t('Ku ishuri', 'At school', 'À l\'école')),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontFamily: 'gilroy-light', fontSize: 12, color: _onBubbleSoft),
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    width: 28,
+                                    height: 28,
+                                    decoration: BoxDecoration(color: accent.color.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(9)),
+                                    child: Icon(summary.icon, size: 16, color: _bright(accent.color)),
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(summary.line, style: const TextStyle(fontFamily: 'gilroy', fontSize: 15, height: 1.3, color: Colors.white)),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (words.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  m.isSchool ? words : '“$words”',
+                                  style: TextStyle(fontFamily: 'gilroy-light', fontSize: 14.5, height: 1.4, color: Colors.white.withValues(alpha: 0.88)),
+                                ),
+                              ],
+                              if (m.billing == 'paid' && (m.fee ?? 0) > 0 || m.billing == 'free_empty') ...[
+                                const SizedBox(height: 8),
+                                _FeeTag(message: m, t: _t),
+                              ],
+                              if ((m.notePhotoUrl ?? '').startsWith('http')) _NotePhoto(url: m.notePhotoUrl!),
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  if (m.balance != null && !m.isSchool)
+                                    Expanded(
+                                      child: Text(
+                                        _t(
+                                          'Ku ikarita: ${moneyText(m.balance!)} RWF',
+                                          'On the card: ${moneyText(m.balance!)} RWF',
+                                          'Sur la carte : ${moneyText(m.balance!)} RWF',
+                                        ),
+                                        style: TextStyle(fontFamily: 'gilroy-light', fontSize: 12, color: m.balance! < 1000 ? _orange : _onBubbleSoft),
+                                      ),
+                                    )
+                                  else
+                                    const Spacer(),
+                                  Text(messageTime(m.createdAt, lang), style: const TextStyle(fontFamily: 'gilroy', fontSize: 11, color: _onBubbleSoft)),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        // Reply buttons, like a WhatsApp Business message.
+                        const Divider(height: 1, thickness: 1, color: _bubbleLine),
+                        if (m.isMoney && m.isOpen)
+                          IntrinsicHeight(
+                            child: Row(
+                              children: [
+                                _ReplyButton(
+                                  label: _t('Emeza', 'Approve', 'Approuver'),
+                                  icon: Icons.check_circle_rounded,
+                                  color: _bright(accent.color),
+                                  strong: true,
+                                  busy: busy,
+                                  onTap: busy ? null : () => parent._approve(m),
+                                ),
+                                const VerticalDivider(width: 1, thickness: 1, color: _bubbleLine),
+                                _ReplyButton(
+                                  label: _t('Anga', 'Decline', 'Refuser'),
+                                  icon: Icons.close_rounded,
+                                  color: _onBubbleSoft,
+                                  onTap: busy ? null : () => parent._resolve(m, 'declined'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (m.isMoney && m.isOpen) const Divider(height: 1, thickness: 1, color: _bubbleLine),
+                        Row(
+                          children: [
+                            _ReplyButton(
+                              label: _t('Baza Soma', 'Ask Soma', 'Demander à Soma'),
+                              icon: Icons.auto_awesome_rounded,
+                              color: Color.lerp(somaAppColor, Colors.white, 0.5)!,
+                              onTap: () => parent._askSoma(m),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      m.isSchool
-                          ? (m.sender ?? m.school ?? _t('Ishuri', 'School', 'École'))
-                          : (m.school ?? _t('Ku ishuri', 'At school', 'À l\'école')),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontFamily: 'gilroy-light', fontSize: 12.5, color: _muted),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-              _StatusChip(status: m.status, t: _t),
             ],
           ),
-          const SizedBox(height: 12),
-
-          // The bubble: what they want, in their words
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(6),
-                topRight: Radius.circular(22),
-                bottomLeft: Radius.circular(22),
-                bottomRight: Radius.circular(22),
+          // The parent's answer, on their side.
+          if (answered)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, left: 70, right: 8),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: WaBubble(
+                  color: _bubbleOut,
+                  outgoing: true,
+                  padding: const EdgeInsets.fromLTRB(12, 8, 10, 7),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          m.status == 'approved'
+                              ? _t('Nemeje, amafaranga yoherejwe.', 'Approved, money sent.', 'Approuvé, argent envoyé.')
+                              : _t('Nanze iki cyifuzo.', 'Declined this request.', 'Demande refusée.'),
+                          style: const TextStyle(fontFamily: 'gilroy', fontSize: 14, color: Colors.white),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Icon(Icons.done_all_rounded, size: 16, color: kWaTick),
+                    ],
+                  ),
+                ),
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(color: accent.soft, borderRadius: BorderRadius.circular(10)),
-                      child: Icon(summary.icon, size: 17, color: accent.color),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 5),
-                        child: Text(
-                          summary.line,
-                          style: const TextStyle(fontFamily: 'gilroy', fontSize: 15, height: 1.3, color: _ink),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (words.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    m.isSchool ? words : '“$words”',
-                    style: const TextStyle(fontFamily: 'gilroy-light', fontSize: 14.5, height: 1.4, color: _ink),
-                  ),
-                ],
-                if (m.billing == 'paid' && (m.fee ?? 0) > 0 || m.billing == 'free_empty') ...[
-                  const SizedBox(height: 8),
-                  _FeeTag(message: m, t: _t),
-                ],
-                if ((m.notePhotoUrl ?? '').startsWith('http')) ...[
-                  const SizedBox(height: 10),
-                  _NotePhoto(url: m.notePhotoUrl!),
-                ],
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    if (m.balance != null && !m.isSchool)
-                      Expanded(
-                        child: Text(
-                          _t(
-                            'Ku ikarita: ${moneyText(m.balance!)} RWF',
-                            'On the card: ${moneyText(m.balance!)} RWF',
-                            'Sur la carte : ${moneyText(m.balance!)} RWF',
-                          ),
-                          style: TextStyle(
-                            fontFamily: 'gilroy-light',
-                            fontSize: 12,
-                            color: m.balance! < 1000 ? _orange : _muted,
-                          ),
-                        ),
-                      )
-                    else
-                      const Spacer(),
-                    Icon(Icons.schedule_rounded, size: 13, color: _muted.withValues(alpha: 0.8)),
-                    const SizedBox(width: 4),
-                    Text(
-                      messageTime(m.createdAt, lang),
-                      style: const TextStyle(fontFamily: 'gilroy-light', fontSize: 12, color: _muted),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // What the parent can do
-          if (m.isMoney && m.isOpen)
-            Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 44,
-                    child: FilledButton(
-                      onPressed: busy ? null : () => parent._approve(m),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: accent.color,
-                        foregroundColor: accent.on,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      ),
-                      child: busy
-                          ? SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: accent.on),
-                            )
-                          : Text(
-                              _t('Emeza', 'Approve', 'Approuver'),
-                              style: const TextStyle(fontFamily: 'gilroy', fontSize: 14),
-                            ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                SizedBox(
-                  height: 44,
-                  child: TextButton(
-                    onPressed: busy ? null : () => parent._resolve(m, 'declined'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: _ink.withValues(alpha: 0.7),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    ),
-                    child: Text(
-                      _t('Anga', 'Decline', 'Refuser'),
-                      style: const TextStyle(fontFamily: 'gilroy', fontSize: 14),
-                    ),
-                  ),
-                ),
-                _SomaButton(onTap: () => parent._askSoma(m), label: _t('Baza Soma', 'Ask Soma', 'Soma')),
-              ],
-            )
-          else
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    m.isMoney
-                        ? (m.status == 'approved'
-                              ? _t('Wemeje, amafaranga yoherejwe.', 'You approved and sent it.', 'Approuvé et envoyé.')
-                              : _t('Wanze iki cyifuzo.', 'You declined this request.', 'Vous avez refusé.'))
-                        : _t('Soma irabigusobanurira.', 'Soma can explain this.', 'Soma peut vous l\'expliquer.'),
-                    style: TextStyle(fontFamily: 'gilroy-light', fontSize: 13, color: _ink.withValues(alpha: 0.65)),
-                  ),
-                ),
-                _SomaButton(onTap: () => parent._askSoma(m), label: _t('Baza Soma', 'Ask Soma', 'Soma')),
-              ],
             ),
         ],
       ),
@@ -523,11 +508,79 @@ class _MessageCard extends StatelessWidget {
   }
 }
 
+/// A full-width reply button inside the bubble.
+class _ReplyButton extends StatelessWidget {
+  const _ReplyButton({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+    this.strong = false,
+    this.busy = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback? onTap;
+  final bool strong;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Semantics(
+        button: true,
+        label: label,
+        child: InkWell(
+          onTap: onTap == null
+              ? null
+              : () {
+                  HapticFeedback.selectionClick();
+                  onTap!();
+                },
+          child: SizedBox(
+            height: 44,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (busy)
+                  SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: color))
+                else
+                  Icon(icon, size: 17, color: color),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontFamily: 'gilroy', fontSize: 14, fontWeight: strong ? FontWeight.w700 : FontWeight.w600, color: color),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A school note's photo; tap to see it full screen and zoom.
-class _NotePhoto extends StatelessWidget {
+class _NotePhoto extends StatefulWidget {
   const _NotePhoto({required this.url});
 
   final String url;
+
+  @override
+  State<_NotePhoto> createState() => _NotePhotoState();
+}
+
+class _NotePhotoState extends State<_NotePhoto> {
+  /// The photo couldn't load: show nothing rather than a broken-image icon.
+  bool _failed = false;
+
+  String get url => widget.url;
 
   void _open(BuildContext context) {
     HapticFeedback.selectionClick();
@@ -568,58 +621,29 @@ class _NotePhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => _open(context),
-      child: Hero(
-        tag: url,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: AspectRatio(
-            aspectRatio: 4 / 3,
-            child: CachedNetworkImageWrapper(
-              imageUrl: url,
-              errorWidget: Container(
-                color: const Color(0xFFF3F5FF),
-                alignment: Alignment.center,
-                child: const Icon(Icons.image_not_supported_outlined, color: _muted),
+    if (_failed) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: GestureDetector(
+        onTap: () => _open(context),
+        child: Hero(
+          tag: url,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: AspectRatio(
+              aspectRatio: 4 / 3,
+              child: CachedNetworkImage(
+                imageUrl: url,
+                fit: BoxFit.cover,
+                placeholder: (_, __) => Container(color: Colors.white.withValues(alpha: 0.06)),
+                errorWidget: (_, __, ___) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && !_failed) setState(() => _failed = true);
+                  });
+                  return const SizedBox.shrink();
+                },
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SomaButton extends StatelessWidget {
-  const _SomaButton({required this.onTap, required this.label});
-
-  final VoidCallback onTap;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: label,
-      child: GestureDetector(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
-        child: Container(
-          height: 44,
-          padding: const EdgeInsets.only(left: 4, right: 12),
-          decoration: BoxDecoration(color: const Color(0xFFF3F5FF), borderRadius: BorderRadius.circular(14)),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SomaRobot(size: 36, floating: false),
-              Text(
-                label,
-                style: const TextStyle(fontFamily: 'gilroy', fontSize: 13, color: _blue),
-              ),
-            ],
           ),
         ),
       ),
@@ -649,10 +673,10 @@ class _FeeTag extends StatelessWidget {
             'Sent free: the card was low',
             'Envoyé gratuitement : la carte était presque vide',
           );
-    final color = paid ? _muted : _orange;
+    final color = paid ? _onBubbleSoft : _orange;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(10)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -680,14 +704,14 @@ class _StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, color) = switch (status) {
       'approved' => (t('Byemejwe', 'Approved', 'Approuvé'), _green),
-      'declined' => (t('Byanzwe', 'Declined', 'Refusé'), _muted),
+      'declined' => (t('Byanzwe', 'Declined', 'Refusé'), _onBubbleSoft),
       'new' => (t('Gishya', 'New', 'Nouveau'), _orange),
       _ => (null, _muted),
     };
     if (label == null) return const SizedBox.shrink();
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(10)),
       child: Text(
         label,
         style: TextStyle(fontFamily: 'gilroy', fontSize: 11.5, color: color),

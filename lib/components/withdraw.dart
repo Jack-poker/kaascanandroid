@@ -1,3 +1,4 @@
+import 'package:kaascan/components/soma_robot.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kaascan/dashboard/transactions.dart';
@@ -9,7 +10,7 @@ import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:kaascan/Api/client.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
-const Color myColor = Color.fromARGB(255, 0, 34, 255);
+Color get myColor => somaAppColor;
 const Color myWhite = Colors.white;
 const Color myOpblue = Color.fromARGB(179, 137, 160, 255);
 const Color deepNavy = Color(0xFF1A1F36);
@@ -264,7 +265,7 @@ class _WithdrawPageState extends State<WithdrawPage>
                               Icons.arrow_back,
                               () => Navigator.pop(context),
                             ),
-                            const Expanded(
+                            Expanded(
                               child: Skeleton.keep(
                                 child: Padding(
                                   padding: EdgeInsets.symmetric(horizontal: 8),
@@ -315,7 +316,7 @@ class _WithdrawPageState extends State<WithdrawPage>
                               ),
                               Text(
                                 _formatCurrency(_amount),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 56,
                                   fontWeight: FontWeight.w700,
                                   fontFamily: "gilroy",
@@ -1297,7 +1298,7 @@ class _BankDetailsDialogState extends State<BankDetailsDialog> {
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: myColor, width: 2),
+      borderSide: BorderSide(color: myColor, width: 2),
     ),
   );
 
@@ -1326,7 +1327,7 @@ class _BankDetailsDialogState extends State<BankDetailsDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 "Bank account",
                 textAlign: TextAlign.center,
                 style: TextStyle(
