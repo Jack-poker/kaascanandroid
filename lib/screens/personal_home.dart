@@ -210,6 +210,13 @@ class _PersonalHomeState extends State<PersonalHome> {
                     ),
                   ),
                 for (final p in payments) _PaymentRow(p: p),
+                const SizedBox(height: 18),
+                Center(
+                  child: Text(
+                    '${_t('Ubufasha', 'Support', 'Assistance')}: 0790467621',
+                    style: TextStyle(fontFamily: 'gilroy', fontSize: 12.5, color: Colors.white.withValues(alpha: 0.75)),
+                  ),
+                ),
               ],
             ),
           ),

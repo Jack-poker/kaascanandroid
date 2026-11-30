@@ -72,7 +72,7 @@ class DepositController extends GetxController {
           if (context.mounted) {
             _handleError(
               context,
-              'An error occurred. Please contact support: +250737404753',
+              'An error occurred. Please contact support: 0790467621',
             );
           }
         }
@@ -219,7 +219,7 @@ class DepositController extends GetxController {
                     ? "Please check your phone and approve the prompt.\nDon't close this screen while we verify."
                     : isSuccess
                     ? "Your balance has been updated securely."
-                    : "We couldn't complete the transaction.\nPlease try again or contact support.",
+                    : "We couldn't complete the transaction.\nPlease try again or contact support on 0790467621.",
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: "gilroy",

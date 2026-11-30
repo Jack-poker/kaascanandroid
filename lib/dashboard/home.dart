@@ -1003,6 +1003,45 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       Row(
                         children: [
                           const Icon(
+                            CupertinoIcons.phone,
+                            color: myWhite,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  languageService.t(
+                                    'home.phone',
+                                    fallback: 'Support',
+                                  ),
+                                  style: TextStyle(
+                                    fontFamily: "gilroy-light",
+                                    fontSize: 12,
+                                    color: myWhite.withValues(alpha: 0.7),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  "0790467621",
+                                  style: TextStyle(
+                                    fontFamily: "gilroy",
+                                    fontSize: 16,
+                                    color: myWhite,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          const Icon(
                             CupertinoIcons.globe,
                             color: myWhite,
                             size: 20,
@@ -2783,8 +2822,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _launchContactSupport() async {
-    const whatsappUrl =
-        "https://wa.me/250792890883"; // Replace with actual support number
+    const whatsappUrl = "https://wa.me/250790467621"; // Somakadi support
     final uri = Uri.parse(whatsappUrl);
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri);
