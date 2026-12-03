@@ -114,7 +114,7 @@ class LanguageService {
 
           if (languagesValue is List) {
             data = {
-              'defaultLanguage': payloadMap['defaultLanguage'] ?? 'en',
+              'defaultLanguage': payloadMap['defaultLanguage'] ?? 'rw',
               'languages': languagesValue,
             };
           } else if (languagesValue is Map) {
@@ -130,7 +130,7 @@ class LanguageService {
             throw FormatException('Unsupported languages payload');
           }
         } else if (payload is List) {
-          data = {'defaultLanguage': 'en', 'languages': payload};
+          data = {'defaultLanguage': 'rw', 'languages': payload};
         } else {
           throw FormatException('Unsupported languages payload');
         }
@@ -323,7 +323,7 @@ class LanguageService {
 
   Future<String> _getSavedLanguageCode() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_cacheKeyCurrentLang) ?? 'en';
+    return prefs.getString(_cacheKeyCurrentLang) ?? 'rw';
   }
 
   Future<void> _saveCurrentLanguageCode(String code) async {
@@ -404,7 +404,7 @@ class LanguageService {
 
   AvailableLanguages _getFallbackAvailableLanguages() {
     return AvailableLanguages(
-      defaultLanguage: 'en',
+      defaultLanguage: 'rw',
       languages: [
         LanguageInfo(
           code: 'en',

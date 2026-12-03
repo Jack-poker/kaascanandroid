@@ -6,7 +6,7 @@ String get Base_Url => isProduction
 
 
 // ignore: non_constant_identifier_names
-String get Ws_Url => "wss://api.v0.kaascan.com";
+String get Ws_Url => "wss://api.kaascan.com";
 
 // Default for "Floating Soma" (parents can switch it in Personalise Soma).
 // How the Soma robot tab behaves while another tab (Students, History) is open:

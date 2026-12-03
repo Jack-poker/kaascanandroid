@@ -33,10 +33,10 @@ String _rwf(num v) => '${NumberFormat('#,###').format(v.round())} RWF';
 String _pct(double r) => '${r.toStringAsFixed(r % 1 == 0 ? 0 : 1)}%';
 
 String _rateName(double r) => r <= 2
-    ? _say('Bike', 'Gentle', 'Doux')
+    ? _say('Make', 'Gentle', 'Doux')
     : r <= 5
     ? _say('Biringaniye', 'Steady', 'Régulier')
-    : _say('Byinshi', 'Ambitious', 'Ambitieux');
+    : _say('Menshi', 'Ambitious', 'Ambitieux');
 
 // ── The robot with its speech bubble ─────────────────────────────────────────
 
