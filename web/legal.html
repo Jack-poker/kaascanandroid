@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Privacy Policy and Terms of Use for Somakadi.">
+  <title>Somakadi — Privacy Policy &amp; Terms of Use</title>
+  <style>
+    @font-face {
+      font-family: "Gilroy";
+      src: url("assets/fonts/Gilroy-Light.otf") format("opentype");
+      font-weight: 300;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: "Gilroy";
+      src: url("assets/fonts/gilroy-semibold.ttf") format("truetype");
+      font-weight: 600;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --text: #17202a;
+      --muted: #5d6b7a;
+      --line: #e4e8ed;
+      --accent: #1746c7;
+      --accent-soft: #eef3ff;
+    }
+
+    * {
+      box-sizing: border-box;
+      border-radius: 0 !important;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Gilroy", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 16px;
+      font-weight: 300;
+      line-height: 1.7;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    strong, h1, h2, h3, .brand-name, nav a {
+      font-weight: 600;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 8px;
+      padding: 10px 14px;
+      background: var(--accent);
+      color: #fff;
+      z-index: 10;
+    }
+
+    .skip-link:focus {
+      left: 12px;
+    }
+
+    .site-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .wrap {
+      width: min(100% - 32px, 880px);
+      margin-inline: auto;
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      min-height: 76px;
+      padding: 12px 0;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--text);
+    }
+
+    .brand img {
+      display: block;
+      height: 34px;
+      width: auto;
+    }
+
+    .brand-name {
+      font-size: 18px;
+      letter-spacing: -0.01em;
+    }
+
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      font-size: 14px;
+    }
+
+    nav a {
+      color: var(--muted);
+    }
+
+    nav a:hover {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    main {
+      padding: 40px 0 64px;
+    }
+
+    .hero {
+      margin-bottom: 24px;
+      padding: 36px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+
+    .eyebrow {
+      margin: 0 0 8px;
+      color: var(--accent);
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(28px, 4vw, 42px);
+      line-height: 1.2;
+      letter-spacing: -0.025em;
+    }
+
+    .lead {
+      max-width: 640px;
+      margin: 14px 0 0;
+      color: var(--muted);
+      font-size: 17px;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 20px;
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .card {
+      margin-bottom: 24px;
+      padding: 36px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+
+    .card > h2 {
+      margin: 0 0 6px;
+      font-size: 26px;
+      letter-spacing: -0.02em;
+      scroll-margin-top: 24px;
+    }
+
+    .section-intro {
+      margin: 0 0 28px;
+      color: var(--muted);
+    }
+
+    h3 {
+      margin: 30px 0 8px;
+      font-size: 18px;
+      line-height: 1.4;
+    }
+
+    p {
+      margin: 0 0 14px;
+    }
+
+    ul {
+      margin: 0 0 16px;
+      padding-left: 22px;
+    }
+
+    li {
+      margin-bottom: 8px;
+    }
+
+    .note {
+      margin: 20px 0 0;
+      padding: 16px 18px;
+      background: var(--accent-soft);
+      border-left: 3px solid var(--accent);
+      font-size: 14px;
+      color: #273b6b;
+    }
+
+    .divider {
+      height: 1px;
+      margin: 34px 0 0;
+      background: var(--line);
+    }
+
+    footer {
+      padding: 28px 0 40px;
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+    }
+
+    :focus-visible {
+      outline: 3px solid rgba(23, 70, 199, 0.35);
+      outline-offset: 2px;
+    }
+
+    @media (max-width: 640px) {
+      .wrap {
+        width: min(100% - 24px, 880px);
+      }
+
+      .header-inner {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .hero,
+      .card {
+        padding: 24px;
+      }
+    }
+
+    @media print {
+      body {
+        background: #fff;
+        font-size: 11pt;
+      }
+
+      .site-header, nav, .skip-link {
+        display: none;
+      }
+
+      main {
+        padding: 0;
+      }
+
+      .hero, .card {
+        margin: 0 0 16pt;
+        padding: 0;
+        border: 0;
+      }
+
+      a {
+        color: inherit;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="https://somakadi.com" aria-label="Somakadi home">
+        <img src="assets/brand/somakadi-on-light.png" alt="Somakadi logo">
+      </a>
+      <nav aria-label="Page sections">
+        <a href="#privacy">Privacy Policy</a>
+        <a href="#terms">Terms of Use</a>
+        <a href="#contact">Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">Legal</p>
+      <h1 id="page-title">Privacy Policy &amp; Terms of Use</h1>
+      <p class="lead">
+        These documents explain how Somakadi handles information and the rules that apply when you use the Somakadi app and related services.
+      </p>
+      <div class="meta">
+        <span><strong>Effective date:</strong> December 3, 2026</span>
+        <span><strong>Last updated:</strong> December 3, 2026</span>
+        <span><strong>Website:</strong> <a href="https://somakadi.com">somakadi.com</a></span>
+      </div>
+    </section>
+
+    <section class="card" id="privacy" aria-labelledby="privacy-title">
+      <h2 id="privacy-title">Privacy Policy</h2>
+      <p class="section-intro">
+        Somakadi ("we", "us", or "our") respects your privacy. This Privacy Policy describes what information we collect, how we use it, and the choices available to you.
+      </p>
+
+      <h3>1. Information We Collect</h3>
+      <p>We may collect the following types of information:</p>
+      <ul>
+        <li><strong>Information you provide:</strong> name, phone number, email address, school or organization details, and content you submit through the app.</li>
+        <li><strong>Device and technical information:</strong> device model, operating system, app version, language, time zone, and diagnostic logs.</li>
+        <li><strong>Permission-based information:</strong> camera or photo access for scanning, location when allowed, contacts when allowed, and notification tokens for messages.</li>
+        <li><strong>Usage information:</strong> features used, actions taken, and crash or performance reports.</li>
+      </ul>
+
+      <h3>2. How We Use Information</h3>
+      <p>We use information to provide and maintain Somakadi, authenticate users, process scans and records, send service notifications, improve reliability and security, prevent abuse, and comply with legal obligations.</p>
+
+      <h3>3. How We Share Information</h3>
+      <p>We do not sell your personal information. We may share information with trusted service providers, when you direct us to share it, when required by law, or in connection with a business transfer, subject to appropriate safeguards.</p>
+
+      <h3>4. Data Retention</h3>
+      <p>We keep information only as long as needed for the purposes described in this Policy, unless a longer period is required by law. When no longer needed, information is deleted or anonymized.</p>
+
+      <h3>5. Security</h3>
+      <p>We use reasonable technical and organizational measures to protect information. No system is completely secure, so absolute security cannot be guaranteed.</p>
+
+      <h3>6. Your Choices</h3>
+      <p>You may be able to access, correct, or delete account information, request a copy of your data, manage device permissions, clear local app data, or contact us about data handling.</p>
+
+      <h3>7. Children's Privacy</h3>
+      <p>Somakadi is not intended for children under 13, and we do not knowingly collect personal information from them. If you believe a child has provided personal information, contact us at <a href="mailto:support@somakadi.com">support@somakadi.com</a>.</p>
+
+      <h3>8. Changes to This Policy</h3>
+      <p>We may update this Privacy Policy from time to time. Updates will be posted on this page with a revised "Last updated" date.</p>
+
+      <div class="note">
+        <strong>Privacy questions:</strong> <a href="mailto:support@somakadi.com">support@somakadi.com</a>
+      </div>
+
+      <div class="divider"></div>
+    </section>
+
+    <section class="card" id="terms" aria-labelledby="terms-title">
+      <h2 id="terms-title">Terms of Use</h2>
+      <p class="section-intro">
+        These Terms govern your access to and use of Somakadi, including the mobile app, website, and related services.
+      </p>
+
+      <h3>1. Acceptance of Terms</h3>
+      <p>By accessing or using Somakadi, you agree to these Terms and the Privacy Policy. If you do not agree, please stop using the service.</p>
+
+      <h3>2. Eligibility</h3>
+      <p>You must be at least 13 years old, or the minimum age required in your country, to use Somakadi. If you use Somakadi for an organization, you confirm you have authority to accept these Terms.</p>
+
+      <h3>3. Use of the Service</h3>
+      <p>You agree to use Somakadi lawfully and not to violate laws, infringe rights, interfere with security or operation, attempt unauthorized access, upload malicious code, or misrepresent your identity.</p>
+
+      <h3>4. User Content</h3>
+      <p>You are responsible for content you submit. You grant Somakadi a limited license to host, process, store, and display that content only as needed to operate and improve the service.</p>
+
+      <h3>5. Accounts</h3>
+      <p>You are responsible for keeping account credentials secure and for activity under your account. Notify us promptly of suspected unauthorized use.</p>
+
+      <h3>6. Intellectual Property</h3>
+      <p>Somakadi software, design, text, graphics, logos, and trademarks are owned by Somakadi or its licensors and protected by applicable law. You may not copy, modify, distribute, or reverse engineer the service except as permitted by law.</p>
+
+      <h3>7. Third-Party Services</h3>
+      <p>Somakadi may integrate with third-party services. We are not responsible for their availability, content, or practices.</p>
+
+      <h3>8. Disclaimer of Warranties</h3>
+      <p>Somakadi is provided "as is" and "as available". To the maximum extent permitted by law, we disclaim all warranties, express or implied.</p>
+
+      <h3>9. Limitation of Liability</h3>
+      <p>To the maximum extent permitted by law, Somakadi will not be liable for indirect, incidental, special, consequential, or punitive damages, or for loss of data, profits, or revenue arising from use of the service.</p>
+
+      <h3>10. Suspension and Termination</h3>
+      <p>We may suspend or terminate access for violations, security or legal risk, or operational reasons. You may stop using Somakadi at any time.</p>
+
+      <h3>11. Changes to These Terms</h3>
+      <p>We may update these Terms from time to time. Updates will be posted on this page with a revised "Last updated" date.</p>
+
+      <h3>12. Governing Law</h3>
+      <p>These Terms are governed by applicable laws in the jurisdiction where Somakadi operates, unless otherwise required by local law.</p>
+
+      <div class="note">
+        <strong>Terms questions:</strong> <a href="mailto:support@somakadi.com">support@somakadi.com</a>
+      </div>
+    </section>
+
+    <section class="card" id="contact" aria-labelledby="contact-title">
+      <h2 id="contact-title">Contact</h2>
+      <p>For privacy or legal questions, contact Somakadi:</p>
+      <p>
+        <strong>Somakadi</strong><br>
+        Website: <a href="https://somakadi.com">somakadi.com</a><br>
+        Email: <a href="mailto:support@somakadi.com">support@somakadi.com</a>
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      &copy; 2026 Somakadi. All rights reserved.
+    </div>
+  </footer>
+</body>
+</html>
